@@ -985,6 +985,7 @@
   "{seconds} s": "{seconds} s",
   "[DUM] Le serveur n'a pas redémarré dans le délai imparti.": "[DUM] Le serveur n'a pas redémarré dans le délai imparti.",
   "Le serveur n'a pas redémarré dans le délai imparti.": "Le serveur n'a pas redémarré dans le délai imparti.",
+  "[DUM] Le worker a été relancé pendant le redémarrage (il s'exécute peut-être sur ce serveur) : reprise de la vérification.": "[DUM] Le worker a été relancé pendant le redémarrage (il s'exécute peut-être sur ce serveur) : reprise de la vérification.",
   "[DUM] Ordre de redémarrage envoyé (systemctl reboot)…": "[DUM] Ordre de redémarrage envoyé (systemctl reboot)…",
   "[DUM] Le serveur n'est pas revenu après {waited}.": "[DUM] Le serveur n'est pas revenu après {waited}.",
   "Le serveur ne répond plus {waited} après le redémarrage.": "Le serveur ne répond plus {waited} après le redémarrage.",

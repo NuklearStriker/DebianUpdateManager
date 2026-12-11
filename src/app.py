@@ -297,7 +297,7 @@ class UpdateJob(db.Model):
     kind = db.Column(db.String(16), nullable=False)             # "system" (upgrade) | "package" | "sources"
     package = db.Column(db.String(128))                         # paquet (kind "package") ou chemin du fichier (kind "sources")
     payload = db.Column(db.Text)                                # kind "sources" : nouveau contenu du fichier
-    previous = db.Column(db.Text)                               # kind "sources" : contenu avant modification (relevé par le worker)
+    previous = db.Column(db.Text)                               # kind "sources" : contenu avant modification ; kind "reboot" : boot_id d'avant l'ordre (reprise si le worker est arrêté par le redémarrage)
     status = db.Column(db.String(16), default="pending", nullable=False, index=True)   # pending|running|done|failed
     output = db.Column(db.Text, default="", nullable=False)
     exit_code = db.Column(db.Integer)

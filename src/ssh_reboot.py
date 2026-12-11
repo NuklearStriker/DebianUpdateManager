@@ -94,11 +94,14 @@ def _boot_id(client):
     return out.strip() if code == 0 else ""
 
 
-def run_reboot(hostname, port, ssh_user, private_key, fingerprint, on_output=None,
+def run_reboot(hostname, port, ssh_user, private_key, fingerprint, on_output=None, on_boot_id=None,
                down_wait=DOWN_WAIT, up_wait=UP_WAIT, poll=POLL):
     """Retourne {"ok", "exit_code", "output", "error"}. Ne lève pas d'exception.
 
     exit_code : 0 = redémarré ; 1 = le serveur répond mais n'a pas redémarré ; None = injoignable.
+    on_boot_id(boot_id) : appelé AVANT l'envoi de l'ordre, pour que le worker conserve l'identifiant de démarrage :
+    si le worker est lui-même arrêté par ce redémarrage (serveur hébergeant DUM), il reprend l'attente au relancement
+    (resume_reboot) au lieu de déclarer un échec.
     """
     log = []
 
@@ -134,6 +137,8 @@ def run_reboot(hostname, port, ssh_user, private_key, fingerprint, on_output=Non
             return finish(False, 1, tr("Droit de redémarrage manquant : utiliser « Autoriser le redémarrage » (mot de passe admin requis)."))
         if info.get("users"):
             say(tr("[DUM] Sessions ouvertes : {users}", users=', '.join(info['users'])))
+        if on_boot_id:
+            on_boot_id(before)
         say(tr("[DUM] Ordre de redémarrage envoyé (systemctl reboot)…"))
         code, _, err = _run(client, _REBOOT_SCRIPT, timeout=30)
         if code != 0:
@@ -145,6 +150,12 @@ def run_reboot(hostname, port, ssh_user, private_key, fingerprint, on_output=Non
     finally:
         client.close()
 
+    return _wait_for_reboot(hostname, port, ssh_user, private_key, fingerprint, before, say, finish,
+                            down_wait, up_wait, poll)
+
+
+def _wait_for_reboot(hostname, port, ssh_user, private_key, fingerprint, before, say, finish, down_wait, up_wait, poll):
+    """Attend l'arrêt puis le retour du serveur (boot_id différent de `before`)."""
     start = time.monotonic()
     went_down = False
     last_err = None
@@ -187,3 +198,27 @@ def run_reboot(hostname, port, ssh_user, private_key, fingerprint, on_output=Non
         return finish(False, None, tr("Le serveur ne répond plus {waited} après le redémarrage.", waited=waited))
     say(tr("[DUM] Le serveur n'a pas redémarré dans le délai imparti."))
     return finish(False, 1, tr("Le serveur n'a pas redémarré dans le délai imparti."))
+
+
+def resume_reboot(hostname, port, ssh_user, private_key, fingerprint, before, previous_output="", on_output=None,
+                  down_wait=DOWN_WAIT, up_wait=UP_WAIT, poll=POLL):
+    """Reprend l'attente d'un redémarrage dont le worker a été interrompu (il tournait sur le serveur redémarré).
+
+    `before` : boot_id relevé avant l'ordre. Même résultat que run_reboot().
+    """
+    log = [previous_output] if previous_output else []
+
+    def say(text):
+        log.append(text)
+        if on_output:
+            on_output("\n".join(log))
+
+    def finish(ok, code, error=None):
+        out = "\n".join(log)
+        if on_output:
+            on_output(out)
+        return {"ok": ok, "exit_code": code, "output": out, "error": error}
+
+    say(tr("[DUM] Le worker a été relancé pendant le redémarrage (il s'exécute peut-être sur ce serveur) : reprise de la vérification."))
+    return _wait_for_reboot(hostname, port, ssh_user, private_key, fingerprint, before, say, finish,
+                            down_wait, up_wait, poll)

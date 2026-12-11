@@ -36,7 +36,7 @@ import logsetup
 from ssh_check import run_check
 from ssh_sources import apply_source_change
 from ssh_update import run_update
-from ssh_reboot import run_reboot
+from ssh_reboot import run_reboot, resume_reboot
 from i18n import tr
 
 # Intervalles, parallélisme, délais SSH, rétention : réglés depuis le site (Configuration), relus à chaque cycle.
@@ -115,16 +115,31 @@ def run_due():
 # Mises à jour demandées depuis le site
 # ---------------------------------------------------------------------------
 def fail_interrupted():
-    """Au démarrage : une tâche restée « running » vient d'un worker arrêté en cours de route."""
+    """Au démarrage : une tâche restée « running » vient d'un worker arrêté en cours de route.
+
+    Exception : un redémarrage dont l'ordre a été envoyé (boot_id d'avant enregistré dans « previous ») n'est PAS un
+    échec : le worker a pu être arrêté par ce redémarrage (DUM hébergé sur le serveur redémarré). La tâche reste
+    « running » et sa surveillance est reprise (resume_reboot_job). Retourne la liste de ces tâches.
+    """
+    resumable = []
     with app.app_context():
         stale = UpdateJob.query.filter_by(status="running").all()
+        failed = 0
         for job in stale:
+            system = db.session.get(System, job.system_id)
+            if job.kind == "reboot" and job.previous and system is not None:
+                resumable.append(_job_dict(job, system))
+                continue
+            failed += 1
             job.status, job.finished_at = "failed", utcnow()
             job.error = tr("Interrompue : le worker a été arrêté ou redémarré pendant l'exécution. Vérifier l'état du serveur.")
             job.output = (job.output or "") + "\n[DUM] " + job.error
         db.session.commit()
-        if stale:
-            log.warning("%d mise(s) à jour interrompue(s) marquée(s) en échec", len(stale))
+        if failed:
+            log.warning("%d mise(s) à jour interrompue(s) marquée(s) en échec", failed)
+        if resumable:
+            log.info("%d redémarrage(s) interrompu(s) par l'arrêt du worker : reprise de la vérification", len(resumable))
+    return resumable
 
 
 def claim_jobs(slots):
@@ -140,18 +155,29 @@ def claim_jobs(slots):
             system = db.session.get(System, job.system_id)
             if system is None:
                 continue
-            try:
-                key = system.secret
-            except InvalidToken:
-                key = None
             running.add(job.system_id)
             job.status, job.started_at = "running", utcnow()
-            picked.append({"id": job.id, "system_id": system.id, "name": system.name, "hostname": system.hostname,
-                           "port": system.port, "user": system.ssh_user, "key": key,
-                           "fingerprint": system.host_key_fingerprint, "kind": job.kind, "package": job.package,
-                           "payload": job.payload, "by": job.requested_by})
+            picked.append(_job_dict(job, system))
         db.session.commit()
     return picked
+
+
+def _job_dict(job, system):
+    """Données d'une tâche utilisables hors de la session de base (dans un fil du pool)."""
+    try:
+        key = system.secret
+    except InvalidToken:
+        key = None
+    return {"id": job.id, "system_id": system.id, "name": system.name, "hostname": system.hostname,
+            "port": system.port, "user": system.ssh_user, "key": key,
+            "fingerprint": system.host_key_fingerprint, "kind": job.kind, "package": job.package,
+            "payload": job.payload, "by": job.requested_by, "previous": job.previous, "output": job.output or ""}
+
+
+def _save_previous(job_id, text):
+    with app.app_context():
+        UpdateJob.query.filter_by(id=job_id).update({"previous": text})
+        db.session.commit()
 
 
 def _save_output(job_id, text):
@@ -177,11 +203,38 @@ def run_job(job):
         result["exit_code"] = 0 if result["ok"] else (1 if result["previous"] is not None else None)
     elif job["kind"] == "reboot":
         result = run_reboot(job["hostname"], job["port"], job["user"], job["key"], job["fingerprint"],
-                            on_output=lambda text: _save_output(job["id"], text))
+                            on_output=lambda text: _save_output(job["id"], text),
+                            on_boot_id=lambda boot_id: _save_previous(job["id"], boot_id))
     else:
         result = run_update(job["hostname"], job["port"], job["user"], job["key"], job["fingerprint"],
                             job["kind"], job["package"], on_output=lambda text: _save_output(job["id"], text))
 
+    _finish_job(job, result, started)
+
+
+def resume_reboot_job(job):
+    """Reprend l'attente d'un redémarrage interrompu par l'arrêt du worker (voir fail_interrupted)."""
+    started = utcnow()
+    log.info("Tâche #%d sur %s : reprise de la vérification du redémarrage", job["id"], job["name"])
+    try:
+        if job["key"] is None:
+            result = {"ok": False, "exit_code": None, "output": job["output"],
+                      "error": tr("Clé SSH illisible : DUM_FERNET_KEY a-t-elle changé ?")}
+        else:
+            result = resume_reboot(job["hostname"], job["port"], job["user"], job["key"], job["fingerprint"],
+                                   job["previous"], job["output"],
+                                   on_output=lambda text: _save_output(job["id"], text))
+        _finish_job(job, result, started)
+    except Exception:
+        log.exception("Erreur inattendue pendant la reprise du redémarrage #%d", job["id"])
+        with app.app_context():
+            row = db.session.get(UpdateJob, job["id"])
+            if row is not None and row.status == "running":
+                row.status, row.finished_at, row.error = "failed", utcnow(), tr("Erreur interne du worker (voir ses logs).")
+                db.session.commit()
+
+
+def _finish_job(job, result, started):
     # Relevé d'état après coup, seulement si on a pu atteindre le serveur
     check = None
     if job["key"] is not None and (result["ok"] or result["exit_code"] is not None):
@@ -295,7 +348,8 @@ def main():
     log.info("Worker démarré : vérification toutes les %g min (nouvel essai après %g min), %d en parallèle "
              "(réglages modifiables depuis le site)", conf["check_interval_minutes"], conf["check_retry_minutes"],
              conf["check_parallel"])
-    fail_interrupted()
+    for job in fail_interrupted():
+        threading.Thread(target=resume_reboot_job, args=(job,), name=f"reboot-{job['id']}", daemon=True).start()
     threading.Thread(target=job_loop, name="jobs", daemon=True).start()
     threading.Thread(target=cve_loop, name="cve", daemon=True).start()
     while not stop.is_set():
