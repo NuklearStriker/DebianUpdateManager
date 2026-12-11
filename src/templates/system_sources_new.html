@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Nouveau fichier de sources") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-file-circle-plus me-1"></i>{{ _("Nouveau fichier dans <code>/etc/apt/sources.list.d/</code> sur « {name} »", name=system.name) }}</h3></div>
+			<form method="post">
+				<div class="card-body">
+					<div class="mb-3">
+						<label class="form-label" for="inputFilename">{{ _("Nom du fichier") }}</label>
+						<input type="text" class="form-control font-monospace" id="inputFilename" name="filename" value="{{ form.filename }}"
+							placeholder="mon-depot.sources" autocomplete="off" spellcheck="false" required>
+						<div class="form-text">{{ _("Extension <code>.list</code> (une ligne <code>deb …</code> par dépôt) ou <code>.sources</code> (format deb822). Les autres extensions sont ignorées par apt.") }}</div>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="inputContent">{{ _("Contenu") }}</label>
+						<textarea class="form-control font-monospace small" id="inputContent" name="content" rows="10" spellcheck="false" wrap="off"
+							style="white-space: pre; overflow: auto;" required>{{ form.content }}</textarea>
+						<div class="form-text">{{ _("Un exemple est proposé selon l'extension choisie. Si <code>apt-get update</code> échoue après l'ajout (alors qu'il fonctionnait avant), le contenu est retiré.") }}</div>
+					</div>
+
+					<hr>
+					{% if can_create %}
+					<div class="alert alert-success mb-0"><i class="fa-solid fa-circle-check me-1"></i>{{ _("Aucun mot de passe nécessaire : DUM crée le fichier lui-même.") }}
+						<span class="small d-block text-secondary">{{ _("Le droit de <code>dum_agent</code> est limité à un nom de fichier simple en <code>.list</code> ou <code>.sources</code> dans ce dossier.") }}</span></div>
+					{% else %}
+					{% if data.regex_supported %}
+					<div class="alert alert-warning"><i class="fa-solid fa-key me-1"></i>{{ _("Ce serveur n'a pas encore le droit de créer de nouveaux fichiers. Saisis un compte administrateur <b>cette fois seulement</b> : le droit est ajouté, et les prochains fichiers se créeront sans mot de passe.") }}</div>
+					{% elif data.ok %}
+					<div class="alert alert-warning"><i class="fa-solid fa-key me-1"></i>{{ _("Le <code>sudo</code> de ce serveur{version} est antérieur à 1.9.10 : il ne sait pas limiter ce droit en toute sécurité. Le mot de passe d'un compte administrateur est donc nécessaire pour chaque nouveau fichier (jamais stocké).", version=((" " ~ _("(version {sudo_version})", sudo_version=data.sudo_version)) if data.sudo_version else "")) }}</div>
+					{% endif %}
+					<div class="row g-3">
+						<div class="col-12 col-md-6">
+							<label class="form-label" for="inputAdminUser">{{ _("Compte administrateur") }}</label>
+							<input type="text" class="form-control" id="inputAdminUser" name="admin_user" value="{{ form.admin_user }}" autocomplete="off">
+						</div>
+						<div class="col-12 col-md-6">
+							<label class="form-label" for="inputAdminPassword">{{ _("Mot de passe") }}</label>
+							<input type="password" class="form-control" id="inputAdminPassword" name="admin_password" autocomplete="new-password">
+						</div>
+					</div>
+					{% endif %}
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('system_sources', system_id=system.id) }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-primary ms-auto"><i class="fa-solid fa-plus me-1"></i>{{ _("Créer et appliquer") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+	var name = document.getElementById('inputFilename'), box = document.getElementById('inputContent');
+	var examples = {
+		list: {{ (_("# Dépôt supplémentaire") ~ "\ndeb http://mirror.example.org/debian bookworm main\n")|tojson }},
+		sources: "Types: deb\nURIs: http://mirror.example.org/debian\nSuites: bookworm\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"
+	};
+	var last = null;
+	function suggest() {
+		var m = name.value.trim().match(/\.(list|sources)$/);
+		var ex = m ? examples[m[1]] : null;
+		// on ne remplace que le champ vide ou l'exemple précédent, jamais ce que tu as saisi
+		if (ex && (box.value.trim() === '' || box.value === last)) { box.value = ex; last = ex; }
+	}
+	name.addEventListener('input', suggest);
+	suggest();
+})();
+</script>
+{% endblock %}

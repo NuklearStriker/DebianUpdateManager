@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block head_extra %}
+<style>.dropdown-item:disabled { opacity: .45; }</style>
+{% endblock %}
+{% block content %}
+{% include "_packages_tabs.html" %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title"><i class="fa-solid fa-box me-2 text-secondary"></i>{{ name }}</h3>
+				<div class="card-tools d-flex gap-2">
+						{% if has_any_right('update', 'packages') %}{% set build = 'pairs' %}{% set pre_system = none %}{% include "_pkg_actions.html" %}{% endif %}
+						<a href="{{ url_for('packages_grouped') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Tous les paquets") }}</a>
+					</div>
+				</div>
+			</div>
+			<div class="card-body border-bottom">
+				<div class="mb-2">
+					{{ _("Installé sur <b>{v1}</b> système(s) sur {systems_total}", v1=rows|length, systems_total=systems_total) }}
+					{% if rows|length < systems_total %}<span class="text-secondary">{{ _("(absent des {v1} autre(s))", v1=systems_total - rows|length) }}</span>{% endif %}
+				</div>
+				<div class="d-flex flex-wrap gap-3 align-items-center">
+					<span class="text-secondary">{% if versions|length > 1 %}{{ _("{v1} versions différentes :", v1=versions|length) }}{% else %}{{ _("Version :") }}{% endif %}</span>
+					{% for version, count in versions %}
+						<span class="text-nowrap"><span class="font-monospace small">{{ version }}</span> <span class="badge text-bg-secondary">{{ count }}</span></span>
+					{% endfor %}
+				</div>
+			</div>
+
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead>
+							<tr>
+								<th>{{ _("Système") }}</th>
+								<th>{{ _("Version installée") }}</th>
+								<th>{{ _("Version disponible") }}</th>
+								<th>{{ _("Architecture") }}</th>
+									{% if cve_pkg_enabled() %}<th class="text-center">{{ _("CVE") }}</th>{% endif %}
+									{% if has_any_right('update', 'packages') %}<th class="text-end" style="width: 70px;"><label class="d-inline-flex align-items-center gap-1 mb-0 fw-normal" title="{{ _("Tout sélectionner") }}"><span class="small text-secondary">{{ _("All") }}</span><input class="form-check-input mt-0" type="checkbox" id="checkAll" aria-label="{{ _("Tout sélectionner") }}"></label></th>{% endif %}
+							</tr>
+						</thead>
+						<tbody>
+							{% for p in rows %}
+							<tr>
+								<td class="text-nowrap">
+									<i class="fa-brands fa-linux me-2 text-secondary"></i>
+									<a href="{{ url_for('system_packages', system_id=p.system.id, q=name) }}" title="{{ _("Voir les paquets de ce système") }}">{{ p.system.name }}</a>
+								</td>
+								<td class="text-nowrap font-monospace small">{{ p.version }}</td>
+								<td class="text-nowrap">
+									{% if p.candidate_version %}
+										<span class="font-monospace small">{{ p.candidate_version }}</span>
+										{% if p.is_security %}<span class="badge text-bg-danger ms-1">{{ _("Sécurité") }}</span>{% else %}<span class="badge text-bg-warning ms-1">{{ _("Mise à jour") }}</span>{% endif %}
+									{% else %}<span class="text-secondary">{{ _("À jour") }}</span>{% endif %}
+								</td>
+								<td class="text-secondary">{{ p.architecture or '—' }}</td>
+								{% if cve_pkg_enabled() %}<td class="text-center">{% set cv = cve_for_package(p) %}{% set cve_link = url_for('system_cves', system_id=p.system_id, src=cv.src) if cv else '' %}{% include "_cve_pkg_cell.html" %}</td>{% endif %}
+								{% if has_any_right('update', 'packages') %}<td class="text-end"><input class="form-check-input pkg-check" type="checkbox" data-sid="{{ p.system_id }}" data-name="{{ name }}" aria-label="{{ _("Sélectionner sur {name}", name=p.system.name) }}"></td>{% endif %}
+							</tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}{% if has_any_right('update', 'packages') %}{% include "_pkg_bulk_js.html" %}{% endif %}{% endblock %}

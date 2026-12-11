@@ -1,0 +1,80 @@
+{# Fragment chargé par system_services.html : tableau des services d'un système. Variables : system, res #}
+{% if not res.ok %}
+<div class="alert alert-warning mb-0"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Lecture des services impossible :") }} {{ res.error }}</div>
+{% else %}
+{% set states = {
+	'active': _("actif"), 'inactive': _("inactif"), 'failed': _("en échec"), 'activating': _("démarrage"),
+	'deactivating': _("arrêt en cours"), 'reloading': _("rechargement"), 'maintenance': _("maintenance") } %}
+{% set enabled_labels = {
+	'enabled': _("activé"), 'enabled-runtime': _("activé (temporaire)"), 'disabled': _("désactivé"), 'static': _("statique"),
+	'masked': _("masqué"), 'indirect': _("indirect"), 'generated': _("généré"), 'alias': _("alias"), 'transient': _("transitoire") } %}
+{% set n_run = res.services|selectattr('running')|list|length %}
+{% set n_fail = res.services|selectattr('failed')|list|length %}
+{% set can = has_right('services') and res.granted %}
+{% set can_reload = has_right('services') and res.reload_granted %}
+
+<div class="d-flex flex-wrap gap-3 mb-3 px-3 pt-3">
+	<span><span class="badge text-bg-secondary">{{ res.services|length }}</span> {{ _("service(s)") }}</span>
+	<span><span class="badge text-bg-success">{{ n_run }}</span> {{ _("actif(s)") }}</span>
+	<span><span class="badge text-bg-{{ 'danger' if n_fail else 'secondary' }}">{{ n_fail }}</span> {{ _("en échec") }}</span>
+</div>
+
+{% if current_user.is_admin and res.granted and not res.reload_granted %}
+<div class="alert alert-info mx-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+	<span><i class="fa-solid fa-circle-info me-1"></i>{{ _("Le droit « Recharger » n'est pas encore accordé sur ce serveur : refaire l'autorisation pour l'activer.") }}</span>
+	<a href="{{ url_for('system_rights', system_id=system.id, next=url_for('system_services', system_id=system.id)) }}" class="btn btn-warning btn-sm"><i class="fa-solid fa-key me-1"></i>{{ _("Mettre à jour les droits") }}</a>
+</div>
+{% endif %}
+{% if current_user.is_admin and not res.granted %}
+<div class="alert alert-info mx-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+	<span><i class="fa-solid fa-circle-info me-1"></i>{{ _("DUM n'a pas encore le droit de démarrer, arrêter ou redémarrer des services sur ce serveur (lecture seule pour l'instant).") }}</span>
+	<a href="{{ url_for('system_rights', system_id=system.id, next=url_for('system_services', system_id=system.id)) }}" class="btn btn-warning btn-sm"><i class="fa-solid fa-key me-1"></i>{{ _("Mettre à jour les droits") }}</a>
+</div>
+{% endif %}
+
+<div class="table-responsive">
+	<table class="table table-sm table-hover align-middle mb-0" id="svcTable">
+		<thead>
+			<tr>
+				<th class="ps-3">{{ _("Service") }}</th>
+				<th>{{ _("État") }}</th>
+				<th>{{ _("Au démarrage") }}</th>
+				{% if has_right('services') %}<th class="text-end pe-3">{{ _("Actions") }}</th>{% endif %}
+			</tr>
+		</thead>
+		<tbody>
+		{% for s in res.services %}
+			<tr data-state="{{ 'failed' if s.failed else ('running' if s.running else 'inactive') }}" data-text="{{ (s.unit ~ ' ' ~ s.description)|lower }}">
+				<td class="ps-3">
+					<span class="font-monospace">{{ s.unit }}</span>
+					{% if s.protected %}<i class="fa-solid fa-shield-halved text-secondary ms-1" title="{{ _('Service protégé : DUM ne l\'arrête pas') }}"></i>{% endif %}
+					{% if s.description and s.description != s.unit %}<div class="small text-secondary">{{ s.description }}</div>{% endif %}
+				</td>
+				<td>
+					<span class="badge text-bg-{{ 'danger' if s.failed else ('success' if s.running else 'secondary') }}">{{ states.get(s.active, s.active) }}</span>
+					{% if s.sub and s.sub != s.active %}<span class="small text-secondary ms-1">({{ s.sub }})</span>{% endif %}
+				</td>
+				<td class="small {{ 'text-secondary' if s.enabled in ('disabled', 'static', 'indirect', 'masked', '') else '' }}">{{ enabled_labels.get(s.enabled, s.enabled) or '–' }}</td>
+				{% if has_right('services') %}
+				<td class="text-end pe-3">
+					<div class="dropdown">
+						<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">{{ _("Actions") }}</button>
+						<ul class="dropdown-menu dropdown-menu-end">
+							<li><button type="button" class="dropdown-item svc-act" data-action="status" data-unit="{{ s.unit }}"><i class="fa-solid fa-circle-info fa-fw me-2 text-secondary"></i>{{ _("Statut") }}</button></li>
+							<li><hr class="dropdown-divider"></li>
+							<li><button type="button" class="dropdown-item svc-act" data-action="start" data-unit="{{ s.unit }}" {% if not can or s.running or s.masked %}disabled{% endif %}><i class="fa-solid fa-play fa-fw me-2 text-success"></i>{{ _("Démarrer") }}</button></li>
+							<li><button type="button" class="dropdown-item svc-act" data-action="restart" data-unit="{{ s.unit }}" data-confirm="{{ _('Redémarrer le service {unit} sur {system} ?', unit=s.unit, system=system.name) }}" {% if not can or not s.can_restart or s.masked %}disabled{% endif %}><i class="fa-solid fa-rotate fa-fw me-2 text-warning"></i>{{ _("Redémarrer") }}</button></li>
+							<li><button type="button" class="dropdown-item svc-act" data-action="reload" data-unit="{{ s.unit }}" {% if not can_reload or not s.can_reload %}disabled{% endif %}><i class="fa-solid fa-arrows-rotate fa-fw me-2 text-info"></i>{{ _("Recharger") }}</button></li>
+							<li><button type="button" class="dropdown-item svc-act text-danger" data-action="stop" data-unit="{{ s.unit }}" data-confirm="{{ _('Arrêter le service {unit} sur {system} ?', unit=s.unit, system=system.name) }}" {% if not can or s.protected or not s.running %}disabled{% endif %}><i class="fa-solid fa-stop fa-fw me-2"></i>{{ _("Arrêter") }}</button></li>
+						</ul>
+					</div>
+				</td>
+				{% endif %}
+			</tr>
+		{% else %}
+			<tr><td colspan="4" class="text-center text-secondary py-4">{{ _("Aucun service trouvé.") }}</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+</div>
+{% endif %}

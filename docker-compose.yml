@@ -1,0 +1,95 @@
+services:
+  dum:
+    build: .
+    container_name: dum
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - SESSION_TIMEOUT_MINUTES=10
+      - SESSION_COOKIE_SECURE=0         # 1 derrière HTTPS
+      #- DUM_PROXY_HOPS=1
+      # Facultatif : DUM_PROXY_HOPS=1 (derrière nginx/Traefik), ADMIN_DEFAULT_PASSWORD, AGENT_KEY_FROM=auto (restreint la clé SSH de dum_agent à l'IP de DUM)
+    # Les clés (SECRET_KEY, DUM_FERNET_KEY) viennent des fichiers /etc/dum/dum_*_key de l'hôte, montés comme secrets (voir « secrets: » ci-dessous).
+    secrets:
+      - dum_fernet_key
+      - dum_secret_key
+    restart: unless-stopped
+    healthcheck:                         # GET /healthz : « docker ps » affiche healthy / unhealthy
+      test: ["CMD", "python", "healthcheck.py", "site"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    #mem_limit: 512m
+    logging:                             # rotation des logs Docker (les fichiers de data/logs/ ont leur propre rotation)
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Durcissement supplémentaire (facultatif, à tester chez vous) :
+    # security_opt:
+    #   - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]   # nécessaires à entrypoint.sh avant l'abandon des privilèges
+
+  dum-worker:
+    build: .
+    container_name: dum-worker
+    command: python worker.py
+    depends_on:
+      dum:
+        condition: service_healthy       # le site crée/migre la base avant le worker
+    volumes:
+      - ./data:/app/data
+    # CVE : le worker a besoin d'un accès HTTPS sortant. Derrière un proxy d'entreprise :
+    # environment:
+    #   - HTTPS_PROXY=http://proxy.exemple.local:3128
+    #   - NO_PROXY=localhost,127.0.0.1
+    # Clé API NVD : à saisir plutôt dans Configuration (chiffrée en base) ; sinon NVD_API_KEY ou NVD_API_KEY_FILE
+    # Mêmes clés que le site (secrets partagés)
+    secrets:
+      - dum_fernet_key
+      - dum_secret_key
+    restart: unless-stopped
+    healthcheck:                         # le worker touche data/worker.heartbeat à chaque tour (30 s)
+      test: ["CMD", "python", "healthcheck.py", "worker"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    #mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Miroir Debian local (apt-mirror2 + Nginx) : les serveurs téléchargent leurs mises à jour ici plutôt que sur Internet.
+  # Pilotage depuis DUM > APT-Mirror ; seul ce conteneur a besoin d'un accès Internet (sortant).
+  apt-mirror:
+    build: ./apt-mirror
+    container_name: apt-mirror
+    init: true
+    ports:
+      - "8080:8080"                      # adresse à renseigner dans DUM > APT-Mirror > Configuration > Adresse publiée
+    volumes:
+      - ./data/mirror:/ctl               # échanges avec DUM (mirror.list, réglages, état, journaux) : DUM le voit dans data/
+      - ./mirror-data:/data              # paquets du miroir : prévoir de l'ordre de 150 à 250 Go pour Trixie amd64
+    environment:
+      - TZ=Europe/Paris                  # fuseau de l'heure de synchronisation planifiée
+    # Proxy d'entreprise : à régler dans DUM > APT-Mirror > Configuration (pas par HTTPS_PROXY)
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Secrets Docker : fichiers à créer HORS du dossier data/ (droits 640, group 10001)
+secrets:
+  dum_fernet_key:
+    file: /etc/dum/dum_fernet_key
+  dum_secret_key:
+    file: /etc/dum/dum_secret_key

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Configuration") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<form method="post" action="{{ url_for('admin_settings') }}" novalidate>
+			{% for gkey, glabel, gicon in groups %}
+			<div class="card card-outline card-secondary mb-4">
+				<div class="card-header"><h3 class="card-title"><i class="fa-solid {{ gicon }} me-2 text-secondary"></i>{{ _(glabel) }}</h3></div>
+				<div class="card-body">
+					{% for d in defs if d.group == gkey %}
+					<div class="row align-items-center mb-3">
+						<div class="col-md-5">
+							<label class="form-label fw-semibold mb-0" for="s-{{ d.key }}">{{ _(d.label) }}</label>
+							<div class="form-text mt-0">{{ _(d.help) }}</div>
+						</div>
+						<div class="col-md-4">
+							{% if d.type == 'bool' %}
+							<div class="form-check form-switch fs-5">
+								<input class="form-check-input" type="checkbox" role="switch" id="s-{{ d.key }}" name="{{ d.key }}" value="1" {% if values[d.key] %}checked{% endif %}>
+							</div>
+							{% elif d.type == 'choice' %}
+							<select class="form-select" id="s-{{ d.key }}" name="{{ d.key }}">
+								{% for ck, cl in (d.choices() if d.choices is callable else d.choices) %}<option value="{{ ck }}" {% if values[d.key] == ck %}selected{% endif %}>{{ _(cl) }}</option>{% endfor %}
+							</select>
+							{% elif d.type == 'text' %}
+							<input type="text" class="form-control font-monospace" id="s-{{ d.key }}" name="{{ d.key }}" value="{{ values[d.key] }}"
+							       maxlength="{{ d.maxlen }}" pattern="{{ d.pattern }}" placeholder="{{ d.placeholder or '' }}" autocomplete="off" spellcheck="false">
+							{% else %}
+							<div class="input-group">
+								<input type="number" class="form-control" id="s-{{ d.key }}" name="{{ d.key }}" value="{{ values[d.key] }}"
+								       min="{{ d.min }}" max="{{ d.max }}" step="{{ 'any' if d.type == 'float' else 1 }}" required>
+								{% if d.unit %}<span class="input-group-text">{{ _(d.unit) }}</span>{% endif %}
+							</div>
+							{% endif %}
+						</div>
+						<div class="col-md-3 small text-secondary">
+							{{ _("Par défaut :") }} {% if d.type == 'bool' %}{{ _('activé') if defaults[d.key] else _('désactivé') }}{% elif d.type == 'choice' %}{% for ck, cl in (d.choices() if d.choices is callable else d.choices) if ck == defaults[d.key] %}{{ _(cl) }}{% endfor %}{% elif d.type == 'text' %}{{ defaults[d.key] or _('vide') }}{% else %}{{ defaults[d.key] }}{% if d.unit %} {{ _(d.unit) }}{% endif %}{% endif %}
+						</div>
+					</div>
+					{% endfor %}
+                    {% if gkey == 'cve' %}{% include "admin/_cve_settings.html" %}{% endif %}
+				</div>
+			</div>
+			{% endfor %}
+
+			<div class="alert alert-secondary small">
+				<i class="fa-solid fa-circle-info me-1"></i>{{ _("Le worker relit ces réglages toutes les 30 secondes : aucun redémarrage nécessaire. Les clés <code>SECRET_KEY</code> et <code>DUM_FERNET_KEY</code> sont lues dans <code>/etc/dum/dum_*_key</code> et <code>DATABASE_PATH</code> reste dans le <code>docker-compose.yml</code> : ils doivent exister avant l'ouverture de la base (la clé Fernet protège les clés SSH stockées dedans).") }}
+			</div>
+
+			<div class="d-flex justify-content-between mb-4">
+				<button type="submit" name="reset" value="1" class="btn btn-outline-secondary" onclick="return confirm({{ _("Remettre tous les réglages aux valeurs par défaut ?")|tojson|forceescape }});">
+					<i class="fa-solid fa-rotate-left me-1"></i>{{ _("Valeurs par défaut") }}
+				</button>
+				<button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>{{ _("Enregistrer") }}</button>
+			</div>
+		</form>
+	</div>
+</div>
+{% endblock %}

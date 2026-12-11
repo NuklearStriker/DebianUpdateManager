@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ system.name }}{% endblock %}
+
+{% block head_extra %}
+<style>
+	.dropdown-item:disabled { opacity: .45; }
+	.kpi { position: relative; border-left: .3rem solid var(--kpi, var(--bs-primary)); transition: transform .12s, box-shadow .12s; }
+	.kpi .kpi-icon { width: 3rem; height: 3rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none;
+		font-size: 1.25rem; color: var(--kpi, var(--bs-primary)); background: color-mix(in srgb, var(--kpi, var(--bs-primary)) 15%, transparent); }
+	.kpi .kpi-value { font-size: 1.7rem; font-weight: 600; line-height: 1.1; }
+	a.kpi-link:hover .kpi { transform: translateY(-2px); box-shadow: var(--bs-box-shadow); }
+	.progress.thin { height: .5rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include "_systems_tabs.html" %}
+
+{# ---------- En-tête ---------- #}
+<div class="card card-primary card-outline mb-3">
+	<div class="card-body d-flex flex-wrap align-items-center gap-3">
+		<div class="flex-grow-1">
+			<h4 class="mb-1"><i class="fa-brands fa-linux me-2 text-secondary"></i>{{ system.name }}
+				{% if system.status == 'online' %}<span class="badge text-bg-success align-middle fs-6">{{ _("En ligne") }}</span>
+				{% elif system.status in ('offline', 'error') %}<span class="badge text-bg-danger align-middle fs-6" title="{{ system.last_error or '' }}">{{ _('Hors ligne') if system.status == 'offline' else _('Erreur') }}</span>
+				{% else %}<span class="badge text-bg-secondary align-middle fs-6">{{ _("Inconnu") }}</span>{% endif %}
+				{% if system.active_job %}<a href="{{ url_for('update_job', job_id=system.active_job.id) }}" class="ms-1" title="{{ _("Opération en cours : voir le journal") }}"><span class="spinner-border spinner-border-sm text-warning"></span></a>{% endif %}
+			</h4>
+			<div class="text-secondary">
+				{{ system.hostname }}{% if system.port != 22 %}:{{ system.port }}{% endif %}
+				{% if system.os_name %} · {{ system.os_name }} {{ system.os_version or '' }}{% endif %}
+				{% if system.kernel %} {{ _("· noyau {kernel}", kernel=system.kernel) }}{% endif %}
+				{% if system.architecture %} · {{ system.architecture }}{% endif %}
+			</div>
+		</div>
+		<div class="dropdown">
+			<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" id="actionsBtn" data-bs-toggle="dropdown" aria-expanded="false">{{ _("Actions") }}</button>
+			<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="actionsBtn">
+				<li><button type="button" class="dropdown-item" id="liveRefresh"><i class="fa-solid fa-arrows-rotate fa-fw me-2 text-secondary"></i>{{ _("Actualiser") }}</button></li>
+				{% if current_user.is_admin %}
+				<li><button type="submit" form="checkForm" class="dropdown-item"><i class="fa-solid fa-magnifying-glass fa-fw me-2 text-secondary"></i>{{ _("Vérifier les mises à jour") }}</button></li>
+				{% endif %}
+				{% if stats.upgradable and has_right('update') %}<li><a href="{{ url_for('update_new', scope='system', system_id=system.id, next=request.full_path) }}" class="dropdown-item"><i class="fa-solid fa-cloud-arrow-down fa-fw me-2 text-secondary"></i>{{ _("Tout mettre à jour") }}</a></li>{% endif %}
+				{% if current_user.is_admin %}<li><a href="{{ url_for('system_rights', system_id=system.id, next=request.path) }}" class="dropdown-item"><i class="fa-solid fa-key fa-fw me-2 text-secondary"></i>{{ _("Mettre à jour les droits") }}</a></li>{% endif %}
+				{% if has_right('reboot') %}
+				<li><hr class="dropdown-divider"></li>
+				<li><a href="{{ url_for('system_reboot', system_id=system.id) }}" class="dropdown-item text-danger"><i class="fa-solid fa-power-off fa-fw me-2"></i>{{ _("Redémarrer…") }}</a></li>
+				{% endif %}
+			</ul>
+			{% if current_user.is_admin %}<form id="checkForm" method="post" action="{{ url_for('system_check', system_id=system.id) }}"><input type="hidden" name="next" value="{{ request.path }}"></form>{% endif %}
+		</div>
+	</div>
+	{% if system.status in ('offline', 'error') and system.last_error %}
+	<div class="card-footer text-danger small"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ system.last_error }}</div>
+	{% endif %}
+</div>
+
+{# ---------- Chiffres enregistrés ---------- #}
+<div class="row g-3 mb-3">
+	<div class="col-6 col-xl-3"><a href="{{ url_for('system_packages', system_id=system.id) }}" class="kpi-link text-reset text-decoration-none d-block h-100">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-primary)"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-box"></i></div>
+			<div><div class="kpi-value">{{ stats.installed }}</div><div class="text-secondary">{{ _("Paquets installés") }}</div></div>
+		</div></div></a></div>
+	<div class="col-6 col-xl-3"><a href="{{ url_for('system_packages', system_id=system.id, upgradable=1) }}" class="kpi-link text-reset text-decoration-none d-block h-100">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-{{ 'warning' if stats.upgradable else 'success' }})"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-circle-arrow-up"></i></div>
+			<div><div class="kpi-value">{{ stats.upgradable }}</div><div class="text-secondary">{{ _("Mises à jour en attente") }}</div></div>
+		</div></div></a></div>
+	<div class="col-6 col-xl-3"><a href="{{ url_for('system_packages', system_id=system.id, upgradable=1) }}" class="kpi-link text-reset text-decoration-none d-block h-100">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-{{ 'danger' if stats.security else 'success' }})"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-shield-halved"></i></div>
+			<div><div class="kpi-value">{{ stats.security }}</div><div class="text-secondary">{{ _("Dont de sécurité") }}</div></div>
+		</div></div></a></div>
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-{{ 'warning' if system.reboot_required else 'success' }})"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-power-off"></i></div>
+			<div><div class="kpi-value">{{ _('Oui') if system.reboot_required else _('Non') }}</div><div class="text-secondary">{{ _("Redémarrage requis") }}</div>
+				<div class="small text-secondary">{{ _("Vérifié {v1}", v1=ago(system.last_check)) }}</div></div>
+		</div></div>
+	</div>
+</div>
+
+{# ---------- En direct ---------- #}
+<div id="live" data-url="{{ url_for('system_live', system_id=system.id) }}" class="mb-3">
+	<div class="text-center text-secondary py-4"><span class="spinner-border spinner-border-sm me-2"></span>{{ _("Lecture en direct du serveur…") }}</div>
+</div>
+
+<div class="row g-3 mb-3">
+	<div class="col-lg-8">
+		<div class="card card-warning card-outline h-100 mb-0">
+			<div class="card-header">
+				<h3 class="card-title"><i class="fa-solid fa-circle-arrow-up me-2 text-secondary"></i>{{ _("Mises à jour en attente") }}</h3>
+				<div class="card-tools"><a href="{{ url_for('system_packages', system_id=system.id, upgradable=1) }}" class="btn btn-outline-secondary btn-sm">{{ _("Tout voir") }}</a></div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-hover align-middle mb-0">
+						<thead><tr><th>{{ _("Paquet") }}</th><th>{{ _("Version") }}</th><th></th></tr></thead>
+						<tbody>
+						{% for p in pending %}
+							<tr>
+								<td><a href="{{ url_for('package_detail', name=p.name) }}">{{ p.name }}</a></td>
+								<td class="font-monospace small text-break"><span class="text-secondary">{{ p.version }}</span><br><i class="fa-solid fa-arrow-right fa-xs text-secondary me-1"></i>{{ p.candidate_version }}</td>
+								<td class="text-end">{% if p.is_security %}<span class="badge text-bg-danger">{{ _("Sécurité") }}</span>{% else %}<span class="badge text-bg-warning">{{ _("Mise à jour") }}</span>{% endif %}</td>
+							</tr>
+						{% else %}
+							<tr><td colspan="3" class="text-center text-success py-4"><i class="fa-solid fa-circle-check me-1"></i>{{ _("Tous les paquets sont à jour.") }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+			{% if stats.upgradable > pending|length %}<div class="card-footer small text-secondary">{{ _("{v1} sur {upgradable} affichés (sécurité d'abord).", v1=pending|length, upgradable=stats.upgradable) }}</div>{% endif %}
+		</div>
+	</div>
+
+	<div class="col-lg-4">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-id-card me-2 text-secondary"></i>{{ _("Enregistrement dans DUM") }}</h3></div>
+			<div class="card-body p-0">
+				<table class="table table-sm align-middle mb-0">
+					<tbody>
+						<tr><td class="text-secondary" style="width:9rem">{{ _("Adresse") }}</td><td>{{ system.hostname }}:{{ system.port }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Compte SSH") }}</td><td>{{ system.ssh_user }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Empreinte hôte") }}</td><td class="font-monospace small text-break">{{ system.host_key_fingerprint or '—' }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Dernière connexion") }}</td><td>{{ ago(system.last_seen) }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Dernière vérification") }}</td><td>{{ ago(system.last_check) }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Ajouté le") }}</td><td>{{ system.created_at.strftime(_('%d/%m/%Y')) if system.created_at else '—' }}</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title"><i class="fa-solid fa-list-check me-2 text-secondary"></i>{{ _("Dernières opérations") }}</h3>
+		<div class="card-tools"><a href="{{ url_for('updates') }}" class="btn btn-outline-secondary btn-sm">{{ _("Tout voir") }}</a></div>
+	</div>
+	<div class="card-body p-0">
+		<div class="table-responsive">
+			<table class="table table-hover align-middle mb-0">
+				<thead><tr><th>{{ _("Opération") }}</th><th>{{ _("Statut") }}</th><th>{{ _("Demandée par") }}</th><th>{{ _("Quand") }}</th></tr></thead>
+				<tbody>
+				{% for j in jobs %}
+					{% set color = {'pending': 'secondary', 'running': 'primary', 'done': 'success', 'failed': 'danger'}.get(j.status, 'secondary') %}
+					<tr>
+						<td><a href="{{ url_for('update_job', job_id=j.id) }}">{{ j.label }}</a></td>
+						<td><span class="badge text-bg-{{ color }}">{{ {'pending':_('En attente'),'running':_('En cours'),'done':_('Terminé'),'failed':_('Échec')}.get(j.status, j.status) }}</span></td>
+						<td class="text-secondary">{{ j.requested_by or '—' }}</td>
+						<td class="small text-secondary">{{ ago(j.finished_at or j.started_at or j.created_at) }}</td>
+					</tr>
+				{% else %}
+					<tr><td colspan="4" class="text-center text-secondary py-4">{{ _("Aucune opération sur ce système.") }}</td></tr>
+				{% endfor %}
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+	var box = document.getElementById('live');
+	var btn = document.getElementById('liveRefresh');
+	function load() {
+		btn.disabled = true;
+		box.style.opacity = '.55';
+		fetch(box.dataset.url, {credentials: 'same-origin'})
+			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.text(); })
+			.then(function (html) { box.innerHTML = html; })
+			.catch(function (e) { box.innerHTML = '<div class="alert alert-warning mb-3">' + {{ _("Lecture en direct impossible :")|tojson }} + ' ' + e.message + '</div>'; })
+			.finally(function () { btn.disabled = false; box.style.opacity = ''; });
+	}
+	btn.addEventListener('click', load);
+	load();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Sources apt de {name}", name=system.name) }}{% endblock %}
+{% block content %}
+{% if system %}
+    {% include "_systems_tabs.html" %}
+{% endif %}
+<div class="row">
+	<div class="col-12">
+		{% if not data.ok %}
+		<div class="alert alert-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ data.error }}</div>
+		{% endif %}
+
+		{% if busy %}
+		<div class="alert alert-info">
+			<i class="fa-solid fa-hourglass-half me-1"></i>{% set joblink %}<a href="{{ url_for('update_job', job_id=busy.id) }}">{{ _("voir le journal") }}</a>{% endset %}{{ _("Une opération est en cours sur ce système ({link}) : les modifications sont bloquées jusqu'à sa fin.", link=joblink) }}
+		</div>
+		{% endif %}
+
+		{% if data.ok and data.files and (data.files | rejectattr('granted') | list) %}
+		<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+			<span><i class="fa-solid fa-lock me-1"></i>{% set filelist %}{% for f in data.files if not f.granted %}<code>{{ f.path.rsplit('/', 1)[-1] }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}{{ _("DUM n'a pas (ou plus) le droit d'écrire {files}.", files=filelist) }}</span>
+			<a href="{{ url_for('system_rights', system_id=system.id, next=url_for('system_sources', system_id=system.id)) }}" class="btn btn-warning btn-sm"><i class="fa-solid fa-key me-1"></i>{{ _("Mettre à jour les droits") }}</a>
+		</div>
+		{% endif %}
+
+		{% if data.ok and not data.files %}
+		<div class="alert alert-secondary">{{ _("Aucun fichier de sources apt lisible sur ce serveur.") }}</div>
+		{% endif %}
+
+		{% if data.ok and data.regex_supported and not data.can_create %}
+		<div class="alert alert-info small py-2"><i class="fa-solid fa-circle-info me-1"></i>{% set grantlink %}<a href="{{ url_for('system_rights', system_id=system.id, next=url_for('system_sources', system_id=system.id)) }}">{{ _("mettre à jour les droits") }}</a>{% endset %}{{ _("Ce serveur peut aussi accepter la création de nouveaux fichiers sans mot de passe : {link} (une seule fois).", link=grantlink) }}</div>
+		{% endif %}
+
+		<div class="mb-3 d-flex justify-content-end gap-2">
+			<a href="{{ url_for('source_templates') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-file-code me-1"></i>{{ _("Templates") }}</a>
+			{% if busy %}
+                <button class="btn btn-outline-primary btn-sm" disabled><i class="fa-solid fa-plus me-1"></i>{{ _("Ajouter un fichier") }}</button>
+			{% else %}
+                <a href="{{ url_for('system_sources_new', system_id=system.id) }}" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-plus me-1"></i>{{ _("Ajouter un fichier") }}</a>
+            {% endif %}
+            {% if system %}<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>{% endif %}
+		</div>
+
+		{% for f in data.files %}
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title font-monospace fs-6"><i class="fa-solid fa-file-lines me-2 text-secondary"></i>{{ f.path }}</h3>
+				<div class="card-tools">
+					<a href="{{ url_for('source_template_new', system_id=system.id, path=f.path) }}" class="btn btn-outline-secondary btn-sm me-1" title="{{ _("Enregistrer ce fichier comme template") }}"><i class="fa-solid fa-file-export me-1"></i>{{ _("Template") }}</a>
+					{% if f.granted %}<span class="badge text-bg-success">{{ _("Modifiable") }}</span>{% else %}<span class="badge text-bg-secondary">{{ _("Lecture seule") }}</span>{% endif %}
+				</div>
+			</div>
+			<form method="post" action="{{ url_for('system_sources_preview', system_id=system.id) }}">
+				<input type="hidden" name="path" value="{{ f.path }}">
+				<input type="hidden" name="sha" value="{{ f.sha }}">
+				<div class="card-body">
+					<textarea name="content" class="form-control font-monospace small" rows="{{ [[f.content.count('\n') + 2, 6]|max, 22]|min }}"
+						spellcheck="false" wrap="off" style="white-space: pre; overflow: auto;" {% if not f.granted or busy %}readonly{% endif %}>{{ f.content }}</textarea>
+				</div>
+				{% if f.granted and not busy %}
+				<div class="card-footer d-flex justify-content-between align-items-center">
+					<span class="text-secondary small">{{ _("Les différences s'affichent avant d'appliquer. Si <code>apt-get update</code> échoue ensuite, l'ancien fichier est restauré.") }}</span>
+					<button type="submit" class="btn btn-primary"><i class="fa-solid fa-eye me-1"></i>{{ _("Voir les différences") }}</button>
+				</div>
+				{% endif %}
+			</form>
+		</div>
+		{% endfor %}
+
+		{% if history %}
+		<div class="card mb-4">
+			<div class="card-header"><h3 class="card-title">{{ _("Dernières modifications des sources") }}</h3></div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped align-middle mb-0">
+						<thead><tr><th>#</th><th>{{ _("Fichier") }}</th><th>{{ _("État") }}</th><th>{{ _("Date") }}</th><th>{{ _("Par") }}</th></tr></thead>
+						<tbody>
+						{% for j in history %}
+							<tr>
+								<td><a href="{{ url_for('update_job', job_id=j.id) }}">{{ j.id }}</a></td>
+								<td class="font-monospace small text-nowrap">{{ j.package }}</td>
+								<td>{% if j.status == 'done' %}<span class="badge text-bg-success">{{ _("Appliquée") }}</span>
+									{% elif j.status == 'failed' %}<span class="badge text-bg-danger">{{ _("Échec / annulée") }}</span>
+									{% else %}<span class="badge text-bg-primary">{{ _("En cours") }}</span>{% endif %}</td>
+								<td class="text-nowrap">{{ j.created_at.strftime(_('%d/%m/%Y %H:%M')) }}</td>
+								<td class="text-secondary">{{ j.requested_by or '—' }}</td>
+							</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+		{% endif %}
+
+		<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>
+	</div>
+</div>
+{% endblock %}

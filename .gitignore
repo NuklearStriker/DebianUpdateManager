@@ -1,0 +1,25 @@
+### VirtualEnv template
+# Virtualenv
+# http://iamzed.com/2009/05/07/a-primer-on-virtualenv/
+.Python
+pyvenv.cfg
+.venv/
+venv/
+pip-selfcheck.json
+
+### Python template
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+data/*
+!data/.gitkeep
+mirror-data/
+*.db
+*.db-wal
+*.db-shm
+secrets.json
+*.log
+*.zip
+*.rar

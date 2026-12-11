@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{% if tpl %}{{ _("Modifier « {name} »", name=tpl.name) }}{% else %}{{ _("Nouveau template") }}{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-file-code me-1"></i>{% if tpl %}{{ _("Modifier le template") }}{% else %}{{ _("Nouveau template") }}{% endif %}</h3></div>
+			<form method="post">
+				<div class="card-body">
+					<div class="row g-3 mb-3">
+						<div class="col-12 col-md-6">
+							<label class="form-label" for="inputName">{{ _("Nom du template") }}</label>
+							<input type="text" class="form-control" id="inputName" name="name" value="{{ form.name }}" maxlength="80" placeholder="{{ _("Miroir interne Debian 12") }}" required>
+						</div>
+						<div class="col-12 col-md-6">
+							<label class="form-label" for="inputFilename">{{ _("Fichier cible sur les serveurs") }}</label>
+							<input type="text" class="form-control font-monospace" id="inputFilename" name="filename" value="{{ form.filename }}" maxlength="100"
+								placeholder="miroir.sources" autocomplete="off" spellcheck="false" required>
+							<div class="form-text">{{ _("Dans <code>/etc/apt/sources.list.d/</code> (extension <code>.list</code> ou <code>.sources</code>), ou <code>sources.list</code> pour <code>/etc/apt/sources.list</code>.") }}</div>
+						</div>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="inputDescription">{{ _("Description") }} <span class="text-secondary">{{ _("(facultatif)") }}</span></label>
+						<input type="text" class="form-control" id="inputDescription" name="description" value="{{ form.description }}" maxlength="255">
+					</div>
+					<div class="mb-0">
+						<label class="form-label" for="inputContent">{{ _("Contenu du fichier") }}</label>
+						<textarea class="form-control font-monospace small" id="inputContent" name="content" rows="14" spellcheck="false" wrap="off"
+							style="white-space: pre; overflow: auto;" required>{{ form.content }}</textarea>
+						<div class="form-text">{{ _("Le contenu remplace entièrement le fichier cible. Le même texte est envoyé à tous les systèmes choisis : déploie-le sur des systèmes de même distribution (même version).") }}</div>
+					</div>
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('source_templates') }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-primary ms-auto"><i class="fa-solid fa-floppy-disk me-1"></i>{{ _("Enregistrer") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

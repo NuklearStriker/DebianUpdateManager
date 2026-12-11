@@ -1,0 +1,38 @@
+{# Fragment à inclure DANS la carte du groupe « cve » de admin/settings.html (avant la fin de son card-body) :
+   {% if gkey == 'cve' %}{% include "admin/_cve_settings.html" %}{% endif %}
+   Pas de <form> ici : les boutons soumettent le formulaire principal vers leur propre adresse (formaction),
+   les champs de réglages envoyés en plus sont ignorés. #}
+{% set st = cve_status() %}
+<hr class="my-4">
+<div id="nvd">
+	<h5 class="mb-2"><i class="fa-solid fa-key me-2 text-secondary"></i>{{ _("Clé API NVD") }}</h5>
+	<p class="small text-secondary mb-3">
+		{{ _("La clé enrichit chaque CVE (score CVSS, description). Sans clé, NVD limite à 5 requêtes / 30 s ; avec une clé gratuite, 50 requêtes / 30 s. La clé est chiffrée en base (comme les clés SSH) et n'est jamais réaffichée.") }}
+		<a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer">{{ _("Demander une clé") }}</a>
+	</p>
+	<div class="mb-3">
+		{% if st.has_key %}<span class="badge text-bg-success"><i class="fa-solid fa-check me-1"></i>{{ _("Clé enregistrée") }}</span>
+		{% else %}<span class="badge text-bg-secondary">{{ _("Pas de clé : débit réduit") }}</span>{% endif %}
+		{% if st.nvd_pending %}<span class="ms-2 small text-secondary">{{ _("{n} CVE en attente de score NVD", n=st.nvd_pending) }}</span>{% endif %}
+	</div>
+	<div class="row g-2 align-items-center">
+		<div class="col-12 col-md-6">
+			<input type="password" name="nvd_key" id="nvdKeyInput" class="form-control font-monospace" placeholder="{{ _('Nouvelle clé API NVD') }}" autocomplete="new-password" spellcheck="false" maxlength="80">
+		</div>
+		<div class="col-auto"><button type="submit" id="nvdKeySave" class="btn btn-primary" formaction="{{ url_for('admin_cve_nvd_key') }}">{{ _("Enregistrer la clé") }}</button></div>
+		{% if st.has_key %}<div class="col-auto"><button type="submit" class="btn btn-outline-danger" name="delete" value="1" formaction="{{ url_for('admin_cve_nvd_key') }}">{{ _("Supprimer la clé") }}</button></div>{% endif %}
+		<div class="col-auto"><button type="submit" class="btn btn-outline-secondary" formaction="{{ url_for('admin_cve_nvd_test') }}"><i class="fa-solid fa-plug me-1"></i>{{ _("Tester l'accès à NVD") }}</button></div>
+	</div>
+	<div class="form-text mt-2">{{ _("Ces trois boutons n'enregistrent pas les autres réglages : utilisez « Enregistrer » en bas de page.") }}</div>
+	<div class="small text-secondary mt-3">
+		{% if st.refreshed_at %}{{ _("Base Debian du") }} {{ st.refreshed_at[:16].replace('T', ' ') }} UTC · {{ st.rows }} {{ _("avis") }} ({{ st.releases }}) · {{ _("{n} CVE concernent vos systèmes", n=st.cves) }}
+		{% else %}{{ _("Base Debian pas encore téléchargée.") }}{% endif %}
+		{% if st.error %}<div class="text-danger">{{ st.error }}</div>{% endif %}
+	</div>
+</div>
+<script>
+	/* Entrée dans le champ de la clé = « Enregistrer la clé » (et non « Enregistrer » des réglages) */
+	document.getElementById('nvdKeyInput').addEventListener('keydown', function (e) {
+		if (e.key === 'Enter') { e.preventDefault(); document.getElementById('nvdKeySave').click(); }
+	});
+</script>

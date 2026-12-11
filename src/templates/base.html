@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang }}" data-bs-theme="{{ ui_bs_theme }}" data-theme-mode="{{ ui_mode }}" data-accent="{{ ui_accent }}" data-theme-user="{{ 1 if current_user.is_authenticated else 0 }}" data-theme-url="{{ url_for('profile_theme') }}">
+	<head>
+		<meta charset="utf-8">
+		<title>{{ _("DebianUpdateManager -") }} {% block title %}{% endblock %}</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<script>(function(){var r=document.documentElement;if(r.getAttribute('data-theme-mode')==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)r.setAttribute('data-bs-theme','dark');})();</script>
+
+		<!-- Bootstrap v5.3.8 -->
+		<link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
+		<!-- Font Awesome v7.3.1 -->
+		<link rel="stylesheet" href="{{ url_for('static', filename='font-awesome/7.3.1/css/all.min.css') }}">
+		<!-- AdminLTE v4.10.1 -->
+		<link rel="stylesheet" href="{{ url_for('static', filename='dist/css/adminlte.min.css') }}">
+		<!-- Thèmes (mode clair / sombre / auto + couleur d'accent) -->
+		<link rel="stylesheet" href="{{ url_for('static', filename='plugins/theme/theme.css') }}">
+		{% block head_extra %}{% endblock %}
+	</head>
+
+	<body class="layout-fixed fixed-footer sidebar-expand-lg bg-body-tertiary">
+		<div class="app-wrapper">
+
+			<!-- ============ Header ============ -->
+			<nav class="app-header navbar navbar-expand bg-body">
+				<div class="container-fluid">
+
+					<!-- Gauche : bouton du menu latéral -->
+					<ul class="navbar-nav">
+						<li class="nav-item">
+							<a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="{{ _("Toggle navigation") }}">
+								<i class="fa-solid fa-bars"></i>
+							</a>
+						</li>
+					</ul>
+
+					<!-- Droite : menus -->
+					<ul class="navbar-nav ms-auto">
+
+						{% if current_user.is_authenticated and current_user.is_admin %}
+						<li class="nav-item dropdown">
+							<a class="nav-link" href="#" data-bs-toggle="dropdown" role="button" aria-expanded="false">
+								<i class="fa-solid fa-gears"></i>
+							</a>
+							<ul class="dropdown-menu dropdown-menu-end">
+								<li>
+									<a class="dropdown-item" href="{{ url_for('admin_users') }}">
+										<i class="fa-solid fa-users me-2"></i>{{ _("Users") }}
+									</a>
+								</li>
+								<li>
+									<a class="dropdown-item" href="{{ url_for('admin_settings') }}">
+										<i class="fa-solid fa-sliders me-2"></i>{{ _("Configuration") }}
+									</a>
+								</li>
+							</ul>
+						</li>
+						{% endif %}
+
+						<li class="nav-item dropdown">
+							<a class="nav-link" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside" role="button" aria-expanded="false">
+								<i class="fa-solid fa-user"></i>
+							</a>
+							<ul class="dropdown-menu dropdown-menu-end">
+								<li>
+									<span class="dropdown-item-text text-nowrap">
+										<i class="fa-solid fa-circle text-success me-2"></i>
+										{{ _("Connected as: <b>{username}</b>", username=current_user.username) }}
+									</span>
+								</li>
+
+								<li><hr class="dropdown-divider"></li>
+
+								<li class="px-3 py-1 theme-picker">
+									<div class="small text-secondary mb-1">{{ _("Thème") }}</div>
+									<div class="btn-group btn-group-sm w-100" role="group" aria-label="{{ _("Mode") }}">
+										{% for k, label, icon in ui_modes %}
+										<button type="button" class="btn btn-outline-secondary {% if k == ui_mode %}active{% endif %}" data-theme-mode="{{ k }}" title="{{ _(label) }}"><i class="fa-solid {{ icon }} me-1"></i>{{ _(label) }}</button>
+										{% endfor %}
+									</div>
+									<div class="small text-secondary mt-2 mb-1">{{ _("Couleur") }}</div>
+									<div class="d-flex gap-2">
+										{% for k, label, hexcolor in ui_accents %}
+										<button type="button" class="theme-swatch {% if k == ui_accent %}active{% endif %}" data-theme-accent="{{ k }}" title="{{ _(label) }}" aria-label="{{ _(label) }}" style="background: {{ hexcolor }}"></button>
+										{% endfor %}
+									</div>
+									{% if ui_langs|length > 1 %}
+									<div class="small text-secondary mt-2 mb-1">{{ _("Langue") }}</div>
+									<div class="btn-group btn-group-sm w-100 flex-wrap" role="group" aria-label="{{ _("Langue") }}">
+										{% for code, lname in ui_langs %}
+										<a class="btn btn-outline-secondary {% if code == ui_lang %}active{% endif %}" href="{{ url_for('set_language', code=code, next=request.full_path.rstrip('?')) }}">{{ lname }}</a>
+										{% endfor %}
+									</div>
+									{% endif %}
+								</li>
+
+								<li><hr class="dropdown-divider"></li>
+
+								<li>
+									<a class="dropdown-item" href="{{ url_for('logout') }}">
+										<i class="fa-solid fa-power-off me-2"></i>{{ _("Déconnexion") }}
+									</a>
+								</li>
+							</ul>
+						</li>
+
+					</ul>
+				</div>
+			</nav>
+
+			<!-- ============ Sidebar ============ -->
+			<aside class="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
+				<div class="sidebar-brand">
+					<a href="{{ url_for('index') }}" class="brand-link d-flex align-items-center justify-content-center">
+						<i class="fa-solid fa-leaf text-success me-2"></i>
+						<span class="brand-text fw-light fs-6 text-nowrap"><b class="text-danger">Debian</b> Update Manager</span>
+					</a>
+				</div>
+
+				<div class="sidebar-wrapper">
+					<nav class="mt-2">
+						<ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" aria-label="{{ _("Main navigation") }}" data-accordion="false" id="navigation">
+							<li class="nav-item">
+								<a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}active{% endif %}">
+									<i class="nav-icon fa-solid fa-gauge"></i>
+									<p>{{ _("Dashboard") }}</p>
+								</a>
+							</li>
+							<li class="nav-item">
+								<a href="{{ url_for('systems') }}" class="nav-link {% if request.endpoint == 'systems' %}active{% endif %}">
+									<i class="nav-icon fa-solid fa-server"></i>
+									<p>{{ _("Systems") }}</p>
+								</a>
+							</li>
+                            <li class="nav-item">
+                                <a href="{{ url_for('packages_grouped') }}" class="nav-link {% if request.endpoint in ('packages', 'packages_grouped', 'package_detail') %}active{% endif %}">
+                                    <i class="nav-icon fa-solid fa-boxes-stacked"></i>
+                                    <p>{{ _("Packages") }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ url_for('cves_overview') }}" class="nav-link {% if request.endpoint in ('cves_overview', 'cve_detail') %}active{% endif %}">
+                                    <i class="nav-icon fa-solid fa-bug"></i>
+                                    <p>{{ _("Vulnérabilités") }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ url_for('updates') }}" class="nav-link {% if request.endpoint in ('updates', 'update_job', 'update_new') %}active{% endif %}">
+                                    <i class="nav-icon fa-solid fa-cloud-arrow-down"></i>
+                                    <p>{{ _("Updates") }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ url_for('mirror_dashboard') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('mirror_') %}active{% endif %}">
+                                    <i class="nav-icon fa-solid fa-warehouse"></i>
+                                    <p>{{ _("APT-Mirror") }}</p>
+                                </a>
+                            </li>
+                            {% if has_right('sources') %}
+                            <li class="nav-item">
+                                <a href="{{ url_for('source_templates') }}" class="nav-link {% if request.endpoint and request.endpoint.startswith('source_template') %}active{% endif %}">
+                                    <i class="nav-icon fa-solid fa-file-code"></i>
+                                    <p>{{ _("Templates apt") }}</p>
+                                </a>
+                            </li>
+                            {% endif %}
+						</ul>
+					</nav>
+				</div>
+			</aside>
+
+			<!-- ============ Contenu ============ -->
+			<main class="app-main">
+
+				<div class="app-content-header">
+					<div class="container-fluid">
+						<div class="row">
+							<div class="col-sm-6">
+								<h3 class="mb-0">{% if breadcrumbs %}{{ breadcrumbs[-1][0] }}{% endif %}</h3>
+							</div>
+							<div class="col-sm-6">
+								<ol class="breadcrumb float-sm-end">
+									<li class="breadcrumb-item">
+										<a href="{{ url_for('index') }}"><i class="fa-solid fa-house"></i> {{ _("Home") }}</a>
+									</li>
+									{% for label, url in breadcrumbs or [] %}
+										{% if loop.last or not url %}
+											<li class="breadcrumb-item active" aria-current="page">{{ label }}</li>
+										{% else %}
+											<li class="breadcrumb-item"><a href="{{ url }}">{{ label }}</a></li>
+										{% endif %}
+									{% endfor %}
+								</ol>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="app-content">
+					<div class="container-fluid">
+
+						{% with messages = get_flashed_messages() %}
+							{% if messages %}
+								{% for message in messages %}
+									<div class="alert alert-warning alert-dismissible fade show flash-message" role="alert">
+										{{ message }}
+										<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ _("Close") }}"></button>
+									</div>
+								{% endfor %}
+							{% endif %}
+						{% endwith %}
+
+						{% block content %}{% endblock %}
+
+					</div>
+				</div>
+			</main>
+
+			<!-- ============ Footer ============ -->
+			<footer class="app-footer">
+				<div class="float-end d-none d-sm-inline">{{ _("<b>Version</b> 1.0.0") }}</div>
+				{{ _("<strong>Copyright &copy; 2026 Kevin Leclercq.</strong> Logiciel libre sous licence AGPL-3.0.") }}
+<a href="https://github.com/NuklearStriker/DebianUpdateManager" target="_blank" rel="noopener noreferrer">{{ _("Code source") }}</a>
+			</footer>
+
+		</div><!-- /.app-wrapper -->
+
+		<!-- jQuery 4.0.0 (facultatif pour AdminLTE 4 / Bootstrap 5, gardé pour tes futurs scripts) -->
+		<script src="{{ url_for('static', filename='plugins/jQuery/jQuery-4.0.0.min.js') }}"></script>
+		<!-- Bootstrap 5.3.8 : le "bundle" contient Popper, indispensable aux menus déroulants -->
+		<script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+		<!-- AdminLTE 4.10.1 -->
+		<script src="{{ url_for('static', filename='dist/js/adminlte.min.js') }}"></script>
+        <!-- AutoDismiss of flash alert messages -->
+        <script src="{{ url_for('static', filename='plugins/theme/theme.js') }}"></script>
+        <script src="{{ url_for('static', filename='plugins/flash-autodismiss/flash-autodismiss.js') }}" data-delay="6000"></script>
+		{% block scripts %}{% endblock %}
+        <!-- Déconnexion automatique après {{ session_timeout_seconds }} s sans requête (durée fournie par le serveur) -->
+        <script src="{{ url_for('static', filename='plugins/session-timeout/session-timeout.js') }}" data-timeout="{{ session_timeout_seconds }}"></script>
+	</body>
+</html>

@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Dashboard") }}{% endblock %}
+
+{% block head_extra %}
+<style>
+	.kpi { position: relative; border-left: .3rem solid var(--kpi, var(--bs-primary)); transition: transform .12s, box-shadow .12s; }
+	.kpi:hover { transform: translateY(-2px); box-shadow: var(--bs-box-shadow); }
+	.kpi .kpi-icon { width: 3rem; height: 3rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+		font-size: 1.25rem; color: var(--kpi, var(--bs-primary)); background: color-mix(in srgb, var(--kpi, var(--bs-primary)) 15%, transparent); }
+	.kpi .kpi-value { font-size: 1.9rem; font-weight: 600; line-height: 1.1; }
+	.donut { width: 11rem; height: 11rem; border-radius: 50%; position: relative; flex: none; }
+	.donut::after { content: ""; position: absolute; inset: 1.7rem; border-radius: 50%; background: var(--bs-body-bg); }
+	.donut-center { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+	.donut-center b { font-size: 2rem; line-height: 1; }
+	.dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .4rem; }
+	.progress.thin { height: .5rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if stats.total == 0 %}
+<div class="card card-primary card-outline">
+	<div class="card-body text-center py-5">
+		<i class="fa-solid fa-server fa-3x text-secondary mb-3"></i>
+		<h4>{{ _("Aucun système enregistré") }}</h4>
+		<p class="text-secondary">{{ _("Ajoutez votre premier serveur Debian pour suivre ses mises à jour.") }}</p>
+		<a href="{{ url_for('systems') }}" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i>{{ _("Aller aux systèmes") }}</a>
+	</div>
+</div>
+{% else %}
+
+{# ---------- KPI ---------- #}
+<div class="row g-3 mb-3">
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-primary)"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-server"></i></div>
+			<div><div class="kpi-value">{{ stats.total }}</div>
+				<a href="{{ url_for('systems') }}" class="stretched-link text-secondary text-decoration-none">{{ _("Systèmes") }}</a>
+				<div class="small text-secondary">{{ _("{online} en ligne", online=stats.online) }}</div></div>
+		</div></div>
+	</div>
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-warning)"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-circle-arrow-up"></i></div>
+			<div><div class="kpi-value">{{ stats.pkg_upgradable }}</div>
+				<a href="{{ url_for('packages_grouped', upgradable='1') }}" class="stretched-link text-secondary text-decoration-none">{{ _("Paquets à mettre à jour") }}</a>
+				<div class="small text-secondary">{{ _("{to_update} système(s) concerné(s)", to_update=stats.to_update) }}</div></div>
+		</div></div>
+	</div>
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-danger)"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-shield-halved"></i></div>
+			<div><div class="kpi-value">{{ stats.pkg_security }}</div>
+				<a href="{{ url_for('packages', upgradable='1') }}" class="stretched-link text-secondary text-decoration-none">{{ _("Paquets de sécurité") }}</a>
+				<div class="small text-secondary">{{ _("{security_total} mise(s) à jour au total", security_total=stats.security_total) }}</div></div>
+		</div></div>
+	</div>
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-info)"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-code-compare"></i></div>
+			<div><div class="kpi-value">{{ stats.drift }}</div>
+				<a href="{{ url_for('packages_grouped', drift='1') }}" class="stretched-link text-secondary text-decoration-none">{{ _("Versions différentes") }}</a>
+				<div class="small text-secondary">{{ _("sur {pkg_distinct} paquets distincts", pkg_distinct=stats.pkg_distinct) }}</div></div>
+		</div></div>
+	</div>
+</div>
+
+<div class="row g-3 mb-3">
+	{# ---------- Santé du parc ---------- #}
+	<div class="col-lg-5">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-heart-pulse me-2 text-secondary"></i>{{ _("Santé du parc") }}</h3></div>
+			<div class="card-body d-flex flex-wrap align-items-center justify-content-center gap-4">
+				<div class="donut" style="background: {{ health_gradient }}">
+					<div class="donut-center"><b>{{ stats.health_pct }}%</b><span class="small text-secondary">{{ _("à jour") }}</span></div>
+				</div>
+				<ul class="list-unstyled mb-0">
+					<li class="mb-1"><span class="dot bg-success"></span>{{ _("<b>{up_to_date}</b> à jour", up_to_date=stats.up_to_date) }}</li>
+					<li class="mb-1"><span class="dot bg-warning"></span>{{ _("<b>{to_update}</b> à mettre à jour", to_update=stats.to_update) }}</li>
+					<li class="mb-1"><span class="dot bg-danger"></span>{{ _("<b>{offline}</b> injoignable(s)", offline=stats.offline) }}</li>
+					<li class="mb-1"><span class="dot bg-secondary"></span>{{ _("<b>{unknown}</b> jamais vérifié(s)", unknown=stats.unknown) }}</li>
+					<li class="mt-3"><i class="fa-solid fa-power-off text-warning me-1"></i>{{ _("<b>{reboot}</b> redémarrage(s) requis", reboot=stats.reboot) }}</li>{% if has_right('reboot') and stats.reboot %}<a href="{{ url_for('system_reboot', needed=1) }}" class="btn btn-outline-danger btn-sm ms-1 text-nowrap">{{ _("Redémarrer…") }}</a>{% endif %}
+				</ul>
+			</div>
+			<div class="card-footer small text-secondary">
+				{{ _("Dernière vérification : {last_check}", last_check=last_check) }}{% if oldest_check != last_check %} {{ _("· la plus ancienne : {oldest_check}", oldest_check=oldest_check) }}{% endif %}
+			</div>
+		</div>
+	</div>
+
+	{# ---------- Paquets à traiter ---------- #}
+	<div class="col-lg-7">
+		<div class="card card-warning card-outline h-100 mb-0">
+			<div class="card-header">
+				<h3 class="card-title"><i class="fa-solid fa-box-open me-2 text-secondary"></i>{{ _("Paquets à mettre à jour en priorité") }}</h3>
+				<div class="card-tools"><a href="{{ url_for('packages_grouped', upgradable='1') }}" class="btn btn-outline-secondary btn-sm">{{ _("Tout voir") }}</a></div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-hover align-middle mb-0">
+						<thead><tr><th>{{ _("Paquet") }}</th><th class="text-center">{{ _("Systèmes") }}</th><th>{{ _("Type") }}</th></tr></thead>
+						<tbody>
+						{% for p in top_packages %}
+							<tr>
+								<td><i class="fa-solid fa-box me-2 text-secondary"></i><a href="{{ url_for('package_detail', name=p.name) }}">{{ p.name }}</a></td>
+								<td class="text-center"><span class="badge text-bg-secondary">{{ p.systems }}</span></td>
+								<td>{% if p.security %}<span class="badge text-bg-danger">{{ _("Sécurité") }}</span>{% else %}<span class="badge text-bg-warning">{{ _("Mise à jour") }}</span>{% endif %}</td>
+							</tr>
+						{% else %}
+							<tr><td colspan="3" class="text-center text-success py-4"><i class="fa-solid fa-circle-check me-1"></i>{{ _("Tous les paquets sont à jour.") }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div class="row g-3 mb-3">
+	{# ---------- Systèmes à traiter ---------- #}
+	<div class="col-lg-8">
+		<div class="card card-danger card-outline h-100 mb-0">
+			<div class="card-header">
+				<h3 class="card-title"><i class="fa-solid fa-triangle-exclamation me-2 text-secondary"></i>{{ _("Systèmes à traiter") }}</h3>
+				<div class="card-tools">{% if has_right('update') and stats.to_update %}<a href="{{ url_for('updates') }}" class="btn btn-outline-secondary btn-sm">{{ _("Historique") }}</a>{% endif %}</div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-hover align-middle mb-0">
+						<thead><tr><th>{{ _("Système") }}</th><th>{{ _("État") }}</th><th style="min-width:9rem">{{ _("Mises à jour") }}</th><th>{{ _("Vérifié") }}</th>{% if has_any_right('update', 'reboot') %}<th></th>{% endif %}</tr></thead>
+						<tbody>
+						{% for s in attention %}
+							<tr>
+								<td class="text-nowrap"><i class="fa-brands fa-linux me-2 text-secondary"></i><a href="{{ url_for('system_packages', system_id=s.id) }}">{{ s.name }}</a></td>
+								<td class="text-nowrap">
+									{% if s.status == 'online' %}<span class="badge text-bg-success">{{ _("En ligne") }}</span>
+									{% elif s.status in ('offline', 'error') %}<span class="badge text-bg-danger" title="{{ s.last_error or '' }}">{{ _("Injoignable") }}</span>
+									{% else %}<span class="badge text-bg-secondary">{{ _("Inconnu") }}</span>{% endif %}
+									{% if s.reboot_required %}<span class="badge text-bg-warning" title="{{ _("Redémarrage requis") }}"><i class="fa-solid fa-power-off"></i></span>{% endif %}
+								</td>
+								<td>
+									{% if s.status == 'online' %}
+									<div class="d-flex align-items-center gap-2">
+										<div class="progress thin flex-grow-1"><div class="progress-bar bg-warning" style="width: {{ ((s.pending_updates or 0) - (s.security_updates or 0)) * 100 // max_pending }}%"></div><div class="progress-bar bg-danger" style="width: {{ (s.security_updates or 0) * 100 // max_pending }}%"></div></div>
+										<span class="small text-nowrap">{{ s.pending_updates or 0 }}{% if s.security_updates %} <span class="text-danger">{{ _("({security_updates} séc.)", security_updates=s.security_updates) }}</span>{% endif %}</span>
+									</div>
+									{% else %}<span class="small text-danger">{{ (s.last_error or '—')|truncate(60) }}</span>{% endif %}
+								</td>
+								<td class="small text-secondary text-nowrap">{{ ago(s.last_check) }}</td>
+								{% if has_any_right('update', 'reboot') %}
+								<td class="text-end">
+                                    {% if has_right('update') and s.status == 'online' and s.pending_updates %}<a href="{{ url_for('update_new', scope='system', system_id=s.id, next=request.path) }}" class="btn btn-success btn-sm text-nowrap"><i class="fa-solid fa-circle-arrow-up me-1"></i>{{ _("Mettre à jour") }}</a>{% endif %}
+                                    {% if has_right('reboot') and s.status == 'online' and s.reboot_required %}<a href="{{ url_for('system_reboot', system_id=s.id) }}" class="btn btn-outline-danger btn-sm text-nowrap" title="{{ _("Redémarrage requis") }}"><i class="fa-solid fa-power-off me-1"></i>{{ _("Redémarrer") }}</a>{% endif %}
+                                </td>
+
+                                {% endif %}
+							</tr>
+						{% else %}
+							<tr><td colspan="5" class="text-center text-success py-4"><i class="fa-solid fa-circle-check me-1"></i>{{ _("Aucun système ne demande d'attention.") }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	{# ---------- Distributions ---------- #}
+	<div class="col-lg-4">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-brands fa-debian me-2 text-secondary"></i>{{ _("Distributions") }}</h3></div>
+			<div class="card-body">
+				{% for label, count in distros %}
+				<div class="mb-3">
+					<div class="d-flex justify-content-between small"><span>{{ label }}</span><span class="text-secondary">{{ count }} ({{ count * 100 // stats.total }}%)</span></div>
+					<div class="progress thin"><div class="progress-bar" style="width: {{ count * 100 // stats.total }}%"></div></div>
+				</div>
+				{% endfor %}
+			</div>
+		</div>
+	</div>
+</div>
+
+{# ---------- Activité ---------- #}
+<div class="card card-primary card-outline">
+	<div class="card-header">
+		<h3 class="card-title"><i class="fa-solid fa-list-check me-2 text-secondary"></i>{{ _("Dernières opérations") }}</h3>
+		<div class="card-tools">
+			{% if stats.jobs_active %}<span class="badge text-bg-primary me-1"><i class="fa-solid fa-spinner fa-spin me-1"></i>{{ _("{jobs_active} en cours", jobs_active=stats.jobs_active) }}</span>{% endif %}
+			{% if stats.jobs_failed %}<span class="badge text-bg-danger me-1">{{ _("{jobs_failed} échec(s) sur 24 h", jobs_failed=stats.jobs_failed) }}</span>{% endif %}
+			<a href="{{ url_for('updates') }}" class="btn btn-outline-secondary btn-sm">{{ _("Tout voir") }}</a>
+		</div>
+	</div>
+	<div class="card-body p-0">
+		<div class="table-responsive">
+			<table class="table table-hover align-middle mb-0">
+				<thead><tr><th>{{ _("Opération") }}</th><th>{{ _("Système") }}</th><th>{{ _("Statut") }}</th><th>{{ _("Quand") }}</th></tr></thead>
+				<tbody>
+				{% for j in recent_jobs %}
+					{% set color = {'pending': 'secondary', 'running': 'primary', 'done': 'success', 'failed': 'danger'}.get(j.status, 'secondary') %}
+					<tr>
+						<td><a href="{{ url_for('update_job', job_id=j.id) }}">{{ j.label }}</a></td>
+						<td>{{ j.system.name }}</td>
+						<td><span class="badge text-bg-{{ color }}">{{ {'pending':_('En attente'),'running':_('En cours'),'done':_('Terminé'),'failed':_('Échec')}.get(j.status, j.status) }}</span></td>
+						<td class="small text-secondary">{{ ago(j.finished_at or j.started_at or j.created_at) }}</td>
+					</tr>
+				{% else %}
+					<tr><td colspan="4" class="text-center text-secondary py-4">{{ _("Aucune opération pour l'instant.") }}</td></tr>
+				{% endfor %}
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if stats.jobs_active %}
+<script>setTimeout(function () { location.reload(); }, 10000);</script>
+{% endif %}
+{% endblock %}

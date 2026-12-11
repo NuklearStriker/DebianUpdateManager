@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Mettre à jour les droits de « {name} »", name=system.name) }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-lg-8 col-xl-6">
+		<div class="card card-warning card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-key me-1"></i>{{ _("Mettre à jour les droits de « {name} »", name=system.name) }}</h3></div>
+			<form method="post">
+				<input type="hidden" name="next" value="{{ back }}">
+				<div class="card-body">
+					<p>{{ _("Un compte administrateur du serveur met à jour les droits de <code>{agent_user}</code> (<code>/etc/sudoers.d/{agent_user}</code> et options de sa clé SSH). Rien n'est installé sur le serveur : <code>{agent_user}</code> reçoit le droit d'exécuter <b>uniquement</b> :", agent_user=agent_user) }}</p>
+					<ul class="small">
+						<li>{{ _("<code>apt</code> / <code>apt-get</code> : vérifier et installer les mises à jour ;") }}</li>
+						<li>{{ _("<code>systemctl reboot</code> : redémarrer le serveur ;") }}</li>
+						<li>{{ _("<code>systemctl start|stop|restart|reload &lt;nom&gt;.service</code> : gérer les services (nom simple, sans option ni chemin) ;") }}</li>
+						<li>{{ _("l'écriture des fichiers de sources apt (<code>/etc/apt/sources.list.d/</code>).") }}</li>
+					</ul>
+					<p class="text-secondary small">{{ _("À faire une seule fois par serveur, après une mise à jour de DUM qui ajoute un droit, ou si une source apt ou un service a été ajouté sur le serveur (sudo avant 1.9.10), ou si le réglage « Restreindre la clé SSH » a changé. Le mot de passe sert à cette seule connexion et n'est jamais enregistré.") }}</p>
+					<div class="mb-3">
+						<label class="form-label" for="inputAdminUser">{{ _("Compte administrateur") }}</label>
+						<input type="text" class="form-control" id="inputAdminUser" name="admin_user" value="{{ form.admin_user }}" autocomplete="off">
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="inputAdminPassword">{{ _("Mot de passe") }}</label>
+						<input type="password" class="form-control" id="inputAdminPassword" name="admin_password" autocomplete="new-password">
+					</div>
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ back }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-warning ms-auto">{{ _("Mettre à jour") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

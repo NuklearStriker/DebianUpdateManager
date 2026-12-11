@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Supprimer des systèmes") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<div class="card card-danger card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-trash me-1"></i>{{ _("Supprimer {v1} système(s)", v1=rows|length) }}</h3></div>
+			<form method="post" onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerHTML='<span class=&quot;spinner-border spinner-border-sm me-1&quot;></span>'+{{ _("Suppression en cours…")|tojson|forceescape }};">
+				{% for s in rows %}<input type="hidden" name="system_id" value="{{ s.id }}">{% endfor %}
+				<div class="card-body">
+					<ul class="list-group mb-3">
+						{% for s in rows %}
+						<li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+							<i class="fa-brands fa-linux text-secondary"></i><b>{{ s.name }}</b>
+							<span class="text-secondary small">{{ s.hostname }}{% if s.port != 22 %}:{{ s.port }}{% endif %}{% if s.os_name %} · {{ s.os_name }} {{ s.os_version or '' }}{% endif %}</span>
+							{% if s.id in busy_ids %}<span class="badge text-bg-secondary ms-auto">{{ _("Opération en cours : ignoré") }}</span>{% endif %}
+						</li>
+						{% endfor %}
+					</ul>
+					<p class="text-secondary">{{ _("Cette action est définitive : la clé SSH enregistrée dans DUM, l'inventaire et l'historique de ces systèmes seront perdus.") }}</p>
+
+					<div class="form-check mb-2">
+						<input class="form-check-input" type="radio" name="mode" id="modeDb" value="db" {% if form.mode != 'server' %}checked{% endif %}
+							onchange="document.getElementById('adminBox').classList.add('d-none')">
+						<label class="form-check-label" for="modeDb">
+							<b>{{ _("Retirer de DUM uniquement") }}</b><br>
+							<span class="text-secondary small">{{ _("L'utilisateur <code>{agent_user}</code>, sa clé et ses droits sudo restent sur les serveurs.", agent_user=agent_user) }}</span>
+						</label>
+					</div>
+					<div class="form-check mb-3">
+						<input class="form-check-input" type="radio" name="mode" id="modeServer" value="server" {% if form.mode == 'server' %}checked{% endif %}
+							onchange="document.getElementById('adminBox').classList.remove('d-none')">
+						<label class="form-check-label" for="modeServer">
+							<b>{{ _("Retirer de DUM et nettoyer les serveurs") }}</b><br>
+							<span class="text-secondary small">{{ _("Supprime <code>{agent_user}</code> (compte, dossier, clé autorisée et droits sudo) sur chaque serveur. Le même compte administrateur est utilisé pour tous : ceux où il échoue restent dans DUM.", agent_user=agent_user) }}</span>
+						</label>
+					</div>
+
+					<div id="adminBox" class="{% if form.mode != 'server' %}d-none{% endif %} border rounded p-3 bg-body-tertiary mb-3">
+						<div class="row mb-3">
+							<label for="inputAdminUser" class="col-sm-2 col-form-label">{{ _("Compte admin") }}</label>
+							<div class="col-sm-10"><input type="text" class="form-control" id="inputAdminUser" name="admin_user" value="{{ form.admin_user }}" placeholder="{{ _("root ou un utilisateur sudo") }}" autocomplete="off"></div>
+						</div>
+						<div class="row">
+							<label for="inputAdminPassword" class="col-sm-2 col-form-label">{{ _("Mot de passe") }}</label>
+							<div class="col-sm-10">
+								<input type="password" class="form-control" id="inputAdminPassword" name="admin_password" autocomplete="new-password">
+								<div class="form-text">{{ _("Utilisé une seule fois pour ce nettoyage, jamais conservé.") }}</div>
+							</div>
+						</div>
+					</div>
+
+					{% if rows|length > 1 %}
+					<div class="form-check">
+						<input class="form-check-input" type="checkbox" name="confirm" value="1" id="inputConfirm" required>
+						<label class="form-check-label" for="inputConfirm">{{ _("Je confirme la suppression définitive de ces {v1} systèmes.", v1=rows|length) }}</label>
+					</div>
+					{% endif %}
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-danger ms-auto">{{ _("Supprimer") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

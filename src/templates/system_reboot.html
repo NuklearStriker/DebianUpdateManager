@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Redémarrer des systèmes") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<div class="card card-danger card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-power-off me-1"></i>{{ _("Redémarrer un ou plusieurs systèmes") }}</h3></div>
+			<form method="post" action="{{ url_for('system_reboot_preview') }}">
+				<div class="card-body">
+					<p class="text-secondary small">{{ _("À l'étape suivante, DUM interroge chaque serveur (rien n'est redémarré) : droit sudo, sessions ouvertes, durée de fonctionnement.") }}</p>
+					<div class="d-flex justify-content-between align-items-center mb-2">
+						<label class="form-label mb-0">{{ _("Systèmes") }}</label>
+						<span class="small"><a href="#" id="selAll">{{ _("tous") }}</a> · <a href="#" id="selNeeded">{{ _("redémarrage requis") }}</a> · <a href="#" id="selNone">{{ _("aucun") }}</a></span>
+					</div>
+					<div class="list-group">
+						{% for s in systems %}
+						<label class="list-group-item d-flex flex-wrap align-items-center gap-2">
+							<input class="form-check-input me-2 sys-check" type="checkbox" name="system_id" value="{{ s.id }}" data-needed="{{ 1 if s.reboot_required else 0 }}" {% if s.id in selected %}checked{% endif %}>
+							<span class="fw-semibold">{{ s.name }}</span>
+							<span class="text-secondary small">{{ s.hostname }}{% if s.port != 22 %}:{{ s.port }}{% endif %}</span>
+							<span class="ms-auto d-flex gap-2 align-items-center">
+								{% if s.reboot_required %}<span class="badge text-bg-warning"><i class="fa-solid fa-rotate me-1"></i>{{ _("Redémarrage requis") }}</span>{% endif %}
+								{% if s.kernel %}<span class="badge text-bg-light text-secondary border font-monospace">{{ s.kernel }}</span>{% endif %}
+								{% if s.status == 'online' %}<span class="badge text-bg-success">{{ _("En ligne") }}</span>
+								{% elif s.status in ('offline', 'error') %}<span class="badge text-bg-danger">{{ _("Injoignable") }}</span>
+								{% else %}<span class="badge text-bg-secondary">{{ _("Inconnu") }}</span>{% endif %}
+							</span>
+						</label>
+						{% else %}
+						<div class="list-group-item text-secondary">{{ _("Aucun système enregistré.") }}</div>
+						{% endfor %}
+					</div>
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-primary ms-auto"><i class="fa-solid fa-eye me-1"></i>{{ _("Vérifier avant de redémarrer") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+	var boxes = document.querySelectorAll('.sys-check');
+	function setAll(fn) { boxes.forEach(function (c) { c.checked = fn(c); }); }
+	document.getElementById('selAll').addEventListener('click', function (e) { e.preventDefault(); setAll(function () { return true; }); });
+	document.getElementById('selNone').addEventListener('click', function (e) { e.preventDefault(); setAll(function () { return false; }); });
+	document.getElementById('selNeeded').addEventListener('click', function (e) { e.preventDefault(); setAll(function (c) { return c.dataset.needed === '1'; }); });
+</script>
+{% endblock %}

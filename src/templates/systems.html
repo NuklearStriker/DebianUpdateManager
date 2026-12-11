@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Systems") }}{% endblock %}
+{% block head_extra %}
+<style>.dropdown-item:disabled { opacity: .45; }</style>
+{% endblock %}
+{% block content %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">{{ _("Systèmes") }}</h3>
+				{% if current_user.is_admin or has_any_right('update', 'reboot', 'packages', 'sources') %}
+				<div class="card-tools d-flex gap-2">
+					<div class="dropdown">
+						<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" id="actionsBtn" data-bs-toggle="dropdown" aria-expanded="false">
+							{{ _("Actions") }} <span class="text-secondary" id="selCount"></span>
+						</button>
+						<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="actionsBtn">
+							{% if current_user.is_admin %}<li><button type="button" class="dropdown-item act" data-mode="post" data-url="{{ url_for('systems_check') }}"><i class="fa-solid fa-arrows-rotate fa-fw me-2 text-secondary"></i>{{ _("Vérifier maintenant") }}</button></li>{% endif %}
+							{% if has_right('update') %}<li><button type="button" class="dropdown-item act" data-mode="get" data-url="{{ url_for('update_new', scope='system', next=url_for('systems')) }}"><i class="fa-solid fa-cloud-arrow-down fa-fw me-2 text-secondary"></i>{{ _("Mettre à jour (apt upgrade)") }}</button></li>{% endif %}
+							{% if has_right('reboot') %}<li><button type="button" class="dropdown-item act" data-mode="get" data-url="{{ url_for('system_reboot') }}"><i class="fa-solid fa-power-off fa-fw me-2 text-secondary"></i>{{ _("Redémarrer…") }}</button></li>{% endif %}
+							{% if has_right('packages') %}
+							<li><hr class="dropdown-divider"></li>
+							<li><button type="button" class="dropdown-item act" data-mode="get" data-url="{{ url_for('package_manage', action='install') }}"><i class="fa-solid fa-box-open fa-fw me-2 text-secondary"></i>{{ _("Installer un paquet…") }}</button></li>
+							<li><button type="button" class="dropdown-item act" data-mode="get" data-url="{{ url_for('package_manage', action='remove') }}"><i class="fa-solid fa-box fa-fw me-2 text-secondary"></i>{{ _("Supprimer un paquet…") }}</button></li>
+							{% endif %}
+							{% if has_right('sources') %}
+							<li><hr class="dropdown-divider"></li>
+							<li><button type="button" class="dropdown-item act" data-mode="get" data-url="{{ url_for('source_templates') }}"><i class="fa-solid fa-file-code fa-fw me-2 text-secondary"></i>{{ _("Déployer un template apt…") }}</button></li>
+							{% endif %}
+							{% if current_user.is_admin %}
+							<li><hr class="dropdown-divider"></li>
+							<li><button type="button" class="dropdown-item act text-danger" data-mode="get" data-url="{{ url_for('systems_delete') }}"><i class="fa-solid fa-trash fa-fw me-2"></i>{{ _("Supprimer…") }}</button></li>
+							{% endif %}
+						</ul>
+					</div>
+					{% if current_user.is_admin %}<a href="{{ url_for('system_add') }}" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i>{{ _("Ajouter un système") }}</a>{% endif %}
+				</div>
+				{% endif %}
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead>
+							<tr>
+								<th>{{ _("Nom") }}</th>
+								<th>{{ _("Hôte") }}</th>
+								<th>{{ _("Système") }}</th>
+								<th class="text-center">{{ _("Paquets") }}</th>
+								<th>{{ _("État") }}</th>
+								<th class="text-center">{{ _("Mises à jour") }}</th>
+								<th class="text-center">{{ _("CVE") }}</th>
+								<th>{{ _("Dernière connexion") }}</th>
+								{% if current_user.is_admin or has_any_right('update', 'reboot', 'packages', 'sources') %}<th class="text-end" style="width: 70px;"><label class="d-inline-flex align-items-center gap-1 mb-0 fw-normal" title="{{ _("Tout sélectionner") }}"><span class="small text-secondary">{{ _("All") }}</span><input class="form-check-input mt-0" type="checkbox" id="checkAll" aria-label="{{ _("Tout sélectionner") }}"></label></th>{% endif %}
+							</tr>
+						</thead>
+						<tbody>
+							{% for s in systems %}
+							<tr>
+								<td class="text-nowrap"><i class="fa-brands fa-linux me-2 text-secondary"></i><a href="{{ url_for('system_detail', system_id=s.id) }}" title="{{ _("Détails du système") }}">{{ s.name }}</a></td>
+								<td>{{ s.hostname }}{% if s.port != 22 %}:{{ s.port }}{% endif %}</td>
+								<td>{{ s.os_name or '—' }} {{ s.os_version or '' }}</td>
+								<td class="text-center">
+									{% set n = s.package_count %}
+									{% if n %}<a href="{{ url_for('system_packages', system_id=s.id) }}" class="badge text-bg-secondary text-decoration-none">{{ n }}</a>{% else %}—{% endif %}
+								</td>
+								<td>
+									{% if s.status == 'online' %}<span class="badge text-bg-success">{{ _("En ligne") }}</span>
+									{% elif s.status == 'offline' %}<span class="badge text-bg-danger">{{ _("Hors ligne") }}</span>
+									{% elif s.status == 'error' %}<span class="badge text-bg-danger" title="{{ s.last_error or '' }}">{{ _("Erreur") }}</span>
+									{% else %}<span class="badge text-bg-secondary">{{ _("Inconnu") }}</span>{% endif %}
+									{% set job = s.active_job %}{% if job and has_right('update') %}<a href="{{ url_for('update_job', job_id=job.id) }}" class="ms-1" title="{{ _("Opération en cours : voir le journal") }}"><span class="spinner-border spinner-border-sm text-warning"></span></a>{% endif %}
+									{% if s.status == 'online' and s.last_error %}<i class="fa-solid fa-triangle-exclamation text-warning ms-1" title="{{ s.last_error }}"></i>{% endif %}
+								</td>
+								<td class="text-center">
+									{% if s.last_check and s.status == 'online' %}
+										<a href="{{ url_for('system_packages', system_id=s.id, upgradable=1) }}" class="text-decoration-none" title="{{ _("Voir les mises à jour") }}"><span class="badge text-bg-{{ 'warning' if s.pending_updates else 'success' }}">{{ s.pending_updates }}</span></a>
+										{% if s.security_updates %}<span class="badge text-bg-danger" title="{{ _("Mises à jour de sécurité") }}">{{ s.security_updates }}</span>{% endif %}
+										{% if s.reboot_required %}<i class="fa-solid fa-rotate text-warning ms-1" title="{{ _("Redémarrage requis") }}"></i>{% endif %}
+									{% else %}—{% endif %}
+								</td>
+								<td class="text-center">
+									{% set cc = cve_counts().get(s.id) %}
+									{% if cc %}<a href="{{ url_for('system_cves', system_id=s.id) }}" class="text-decoration-none" title="{{ _("Voir les vulnérabilités") }}">
+										{% if cc.critical %}<span class="badge text-bg-danger" title="CRITICAL">{{ cc.critical }}</span>{% endif %}
+										{% if cc.high %}<span class="badge text-bg-warning text-dark" title="HIGH">{{ cc.high }}</span>{% endif %}
+										<span class="badge text-bg-secondary" title="{{ _("CVE applicables") }}">{{ cc.total }}</span></a>
+									{% elif s.last_check %}<a href="{{ url_for('system_cves', system_id=s.id) }}" class="text-secondary text-decoration-none">—</a>{% else %}—{% endif %}
+								</td>
+								<td>{{ s.last_seen.strftime(_('%d/%m/%Y %H:%M')) if s.last_seen else '—' }}</td>
+								{% if current_user.is_admin or has_any_right('update', 'reboot', 'packages', 'sources') %}
+								<td class="text-end"><input class="form-check-input sys-check" type="checkbox" value="{{ s.id }}" aria-label="{{ _("Sélectionner {name}", name=s.name) }}"></td>
+								{% endif %}
+							</tr>
+							{% else %}
+							<tr><td colspan="{{ 8 if (current_user.is_admin or has_any_right('update', 'reboot', 'packages', 'sources')) else 7 }}" class="text-center text-secondary py-4">{{ _("Aucun système enregistré.") }}</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if current_user.is_admin or has_any_right('update', 'reboot', 'packages', 'sources') %}
+<style>.dropdown-menu > li:first-child > .dropdown-divider { display: none; }</style>
+<form id="bulkForm" method="post" class="d-none"></form>
+<script>
+(function () {
+	var boxes = Array.prototype.slice.call(document.querySelectorAll('.sys-check'));
+	var all = document.getElementById('checkAll');
+	var count = document.getElementById('selCount');
+	var acts = Array.prototype.slice.call(document.querySelectorAll('.act'));
+	function selected() { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); }
+	function refresh() {
+		var ids = selected();
+		count.textContent = ids.length ? '(' + ids.length + ')' : '';
+		all.checked = boxes.length > 0 && ids.length === boxes.length;
+		all.indeterminate = ids.length > 0 && ids.length < boxes.length;
+		acts.forEach(function (a) {
+			a.disabled = ids.length === 0 || (a.dataset.single === '1' && ids.length !== 1);
+			a.title = a.disabled ? (a.dataset.single === '1' ? {{ _("Sélectionner un seul système")|tojson }} : {{ _("Sélectionner au moins un système")|tojson }}) : '';
+		});
+	}
+	boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+	all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); refresh(); });
+	acts.forEach(function (a) {
+		a.addEventListener('click', function () {
+			var ids = selected();
+			if (!ids.length) { return; }
+			if (a.dataset.pattern) { window.location.href = a.dataset.pattern.replace('/0/', '/' + ids[0] + '/'); return; }
+			if (a.dataset.mode === 'post') {
+				var f = document.getElementById('bulkForm');
+				f.action = a.dataset.url;
+				Array.prototype.slice.call(f.querySelectorAll('input[name=system_id]')).forEach(function (n) { n.remove(); });   // garde le jeton CSRF ajouté dans le formulaire
+				ids.forEach(function (id) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'system_id'; i.value = id; f.appendChild(i); });
+				f.submit();
+				return;
+			}
+			var sep = a.dataset.url.indexOf('?') >= 0 ? '&' : '?';
+			window.location.href = a.dataset.url + sep + ids.map(function (id) { return 'system_id=' + encodeURIComponent(id); }).join('&');
+		});
+	});
+	refresh();
+})();
+</script>
+{% endif %}
+{% endblock %}

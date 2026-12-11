@@ -1,0 +1,30 @@
+# Environnement de développement
+venv/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+
+# Données : jamais dans l'image (montées en volume)
+data/
+mirror-data/
+apt-mirror/
+*.db
+*.db-shm
+*.db-wal
+*.lock
+*.log
+secrets.json
+
+# Fichiers qui ne servent pas à l'exécution
+**/__pycache__
+src/tools/
+I18N.md
+README.md
+docker-compose.yml
+.dockerignore
+*.old
+*.bak
+*.orig
+*.zip

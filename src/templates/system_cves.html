@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Vulnérabilités de {name}", name=system.name) }}{% endblock %}
+
+{% block content %}
+{% include "_systems_tabs.html" %}
+
+{% macro sevbadge(r) -%}
+	{%- if r.severity -%}<span class="badge text-bg-{{ cve_sev_classes[r.severity] }}">{{ r.severity }}</span>{% if r.cvss is not none %} <span class="small text-secondary">{{ '%.1f'|format(r.cvss) }}</span>{% endif %}
+	{%- elif r.f.urgency -%}<span class="badge text-bg-light border" title="{{ _('Urgence Debian (NVD pas encore consulté)') }}">{{ r.f.urgency }}</span>
+	{%- else -%}<span class="text-secondary">—</span>{%- endif -%}
+{%- endmacro %}
+
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title">
+			<i class="fa-solid fa-bug me-1 text-secondary"></i>{{ _("Vulnérabilités de « {name} »", name=system.name) }}
+			<span class="text-secondary fs-6 ms-1">{{ release or _("release inconnue") }}</span>
+		</h3>
+		<div class="card-tools d-flex gap-2">
+			<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>
+			<a href="{{ url_for('cves_overview') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-earth-europe me-1"></i>{{ _("Vue globale") }}</a>
+		</div>
+	</div>
+
+	{% if not enabled %}
+	<div class="card-body"><div class="alert alert-secondary mb-0">{{ _("L'analyse des CVE est désactivée (Configuration → Vulnérabilités).") }}</div></div>
+	{% elif not release %}
+	<div class="card-body"><div class="alert alert-warning mb-0">{{ _("La release Debian de ce système n'est pas connue : lancez une vérification pour la relever.") }}</div></div>
+	{% elif not meta.refreshed_at %}
+	<div class="card-body"><div class="alert alert-info mb-0"><i class="fa-solid fa-hourglass-half me-1"></i>{{ _("La base Debian n'est pas encore téléchargée : le worker s'en charge au prochain cycle (quelques minutes).") }}
+		{% if meta.error %}<div class="small mt-2 text-danger">{{ meta.error }}</div>{% endif %}</div></div>
+	{% elif not evaluated %}
+	<div class="card-body"><div class="alert alert-info mb-0"><i class="fa-solid fa-hourglass-half me-1"></i>{{ _("Ce système n'a pas encore été analysé : le worker le fait au prochain cycle.") }}</div></div>
+	{% else %}
+	{% if no_source %}
+	<div class="alert alert-warning rounded-0 mb-0 small"><i class="fa-solid fa-triangle-exclamation me-1"></i>
+		{{ _("{n} paquet(s) sur {total} n'ont pas encore leur paquet source (inventaire d'une ancienne version). Les résultats seront complets après la prochaine vérification du système.", n=no_source, total=package_count) }}</div>
+	{% endif %}
+	<div class="card-body border-bottom">
+		<div class="row g-2 text-center">
+			<div class="col-6 col-md"><div class="fs-3 fw-semibold text-danger">{{ summary.CRITICAL }}</div><div class="small text-secondary">CRITICAL</div></div>
+			<div class="col-6 col-md"><div class="fs-3 fw-semibold text-warning">{{ summary.HIGH }}</div><div class="small text-secondary">HIGH</div></div>
+			<div class="col-6 col-md"><div class="fs-3 fw-semibold text-info">{{ summary.MEDIUM }}</div><div class="small text-secondary">MEDIUM</div></div>
+			<div class="col-6 col-md"><div class="fs-3 fw-semibold text-secondary">{{ summary.LOW }}</div><div class="small text-secondary">LOW</div></div>
+			<div class="col-6 col-md"><div class="fs-3 fw-semibold">{{ summary.UNKNOWN }}</div><div class="small text-secondary">{{ _("sans score") }}</div></div>
+			<div class="col-12 col-md-4 border-start text-start small">
+				<div><span class="badge text-bg-success">{{ summary.fixable }}</span> {{ _("corrigées par une mise à jour disponible") }}</div>
+				<div><span class="badge text-bg-warning text-dark">{{ summary.pending }}</span> {{ _("corrigées par Debian, pas dans vos dépôts") }}</div>
+				<div><span class="badge text-bg-danger">{{ summary.unfixed }}</span> {{ _("sans correctif Debian") }}</div>
+			</div>
+		</div>
+	</div>
+	<form method="get" class="card-body border-bottom">
+		<div class="row g-2 align-items-center">
+			{% if args.get('src') %}<div class="col-auto"><input type="hidden" name="src" value="{{ args.get('src') }}">
+				{% set rest = args.to_dict() %}{% set _rm = rest.pop('src', None) %}
+				<span class="badge text-bg-primary fs-6 fw-normal">{{ _("Paquet source : {src}", src=args.get('src')) }} <a href="{{ url_for('system_cves', system_id=system.id, **rest) }}" class="text-white ms-1" title="{{ _('Retirer ce filtre') }}">&times;</a></span></div>{% endif %}
+			<div class="col-12 col-md">
+				<div class="input-group">
+					<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+					<input type="search" name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="{{ _('CVE, paquet, mot de la description…') }}" autocomplete="off">
+				</div>
+			</div>
+			<div class="col-6 col-md-auto">
+				<select name="state" class="form-select" onchange="this.form.submit()">
+					<option value="">{{ _("Tous les états") }}</option>
+					<option value="fixable" {% if args.get('state') == 'fixable' %}selected{% endif %}>{{ _("Correctif disponible") }}</option>
+					<option value="fix_pending" {% if args.get('state') == 'fix_pending' %}selected{% endif %}>{{ _("Corrigée, pas dans vos dépôts") }}</option>
+					<option value="unfixed" {% if args.get('state') == 'unfixed' %}selected{% endif %}>{{ _("Non corrigée") }}</option>
+					<option value="undetermined" {% if args.get('state') == 'undetermined' %}selected{% endif %}>{{ _("Non évaluée par Debian") }}</option>
+				</select>
+			</div>
+			<div class="col-6 col-md-auto">
+				<select name="severity" class="form-select" onchange="this.form.submit()">
+					<option value="">{{ _("Toutes les gravités") }}</option>
+					{% for sv in ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW') %}<option value="{{ sv }}" {% if args.get('severity') == sv %}selected{% endif %}>{{ sv }}</option>{% endfor %}
+					<option value="UNKNOWN" {% if args.get('severity') == 'UNKNOWN' %}selected{% endif %}>{{ _("Sans score") }}</option>
+				</select>
+			</div>
+			<div class="col-auto">
+				<div class="form-check"><input class="form-check-input" type="checkbox" name="low" value="1" id="cveLow" {% if args.get('low') == '1' %}checked{% endif %} onchange="this.form.submit()">
+					<label class="form-check-label small" for="cveLow" title="{{ _('Urgence Debian « unimportant » ou paquet en fin de vie') }}">{{ _("Inclure les peu importantes") }}</label></div>
+			</div>
+		</div>
+	</form>
+
+	<div class="table-responsive">
+		<table class="table table-hover table-sm align-middle mb-0">
+			<thead><tr>
+				<th>{{ _("CVE") }}</th><th>{{ _("Gravité") }}</th><th>{{ _("Paquet") }}</th><th>{{ _("Installée") }}</th><th>{{ _("Corrigée en") }}</th><th>{{ _("État") }}</th><th>{{ _("Description") }}</th>
+			</tr></thead>
+			<tbody>
+			{% for r in rows %}
+				<tr>
+					<td class="text-nowrap"><a href="{{ url_for('cve_detail', cve_id=r.f.cve) }}" class="fw-semibold">{{ r.f.cve }}</a></td>
+					<td class="text-nowrap">{{ sevbadge(r) }}</td>
+					<td><span title="{{ r.f.packages }}">{{ r.f.source }}</span></td>
+					<td class="font-monospace small">{{ r.f.installed }}</td>
+					<td class="font-monospace small">{{ r.f.fixed or '—' }}</td>
+					<td><span class="badge text-bg-{{ cve_state_classes[r.f.state] }}">{{ _(cve_state_labels[r.f.state]) }}</span></td>
+					<td class="small text-secondary">{% if r.info and r.info.description %}{{ r.info.description|truncate(140) }}{% else %}—{% endif %}</td>
+				</tr>
+			{% else %}
+				<tr><td colspan="7" class="text-center text-secondary py-4">
+					{% if summary.total == 0 and not args %}<i class="fa-solid fa-circle-check text-success me-1"></i>{{ _("Aucune CVE connue pour les paquets installés.") }}{% else %}{{ _("Aucun résultat pour ces filtres.") }}{% endif %}
+				</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	<div class="card-footer small text-secondary">
+		{{ _("{n} résultat(s)", n=shown_count) }}{% if truncated %} — {{ _("les 500 plus graves sont affichés ; affinez avec les filtres") }}{% endif %}
+		· {{ _("Base Debian du") }} {{ meta.refreshed_at[:16].replace('T', ' ') }} UTC
+		{% if meta.nvd_pending %}· {{ _("{n} CVE en attente de score NVD", n=meta.nvd_pending) }}{% endif %}
+	</div>
+	{% endif %}
+</div>
+{% endblock %}

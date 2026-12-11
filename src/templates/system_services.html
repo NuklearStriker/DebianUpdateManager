@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Services de {name}", name=system.name) }}{% endblock %}
+
+{% block head_extra %}
+<style>
+	.dropdown-item:disabled { opacity: .45; }
+	#svc.loading { opacity: .55; }
+	#svcOut { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: .8rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include "_systems_tabs.html" %}
+
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title">
+			<i class="fa-solid fa-gears me-1 text-secondary"></i>{{ _("Services de « {name} »", name=system.name) }}
+			<span class="text-secondary fs-6 ms-1">{{ system.hostname }}{% if system.port != 22 %}:{{ system.port }}{% endif %}</span>
+		</h3>
+		<div class="card-tools d-flex gap-2">
+			<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>
+			<button type="button" class="btn btn-outline-secondary btn-sm" id="svcRefresh"><i class="fa-solid fa-arrows-rotate me-1"></i>{{ _("Actualiser") }}</button>
+		</div>
+	</div>
+	<div class="card-body border-bottom">
+		<div class="row g-2 align-items-center">
+			<div class="col-12 col-md">
+				<div class="input-group">
+					<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+					<input type="search" id="svcSearch" class="form-control" placeholder="{{ _('Rechercher un service…') }}" autocomplete="off">
+				</div>
+			</div>
+			<div class="col-12 col-md-auto">
+				<select id="svcState" class="form-select">
+					<option value="">{{ _("Tous les états") }}</option>
+					<option value="running">{{ _("Actifs") }}</option>
+					<option value="inactive">{{ _("Inactifs") }}</option>
+					<option value="failed">{{ _("En échec") }}</option>
+				</select>
+			</div>
+		</div>
+		<div id="svcMsg" class="mt-3"></div>
+	</div>
+	<div id="svc" class="card-body p-0" data-url="{{ url_for('system_services_list', system_id=system.id) }}">
+		<div class="p-4 text-center text-secondary"><span class="spinner-border spinner-border-sm me-2"></span>{{ _("Lecture des services…") }}</div>
+	</div>
+</div>
+
+<div class="modal fade" id="svcModal" tabindex="-1" aria-hidden="true">
+	<div class="modal-dialog modal-xl modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title"><i class="fa-solid fa-circle-info me-1 text-secondary"></i><span class="font-monospace" id="svcModalTitle"></span></h5>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
+			</div>
+			<div class="modal-body"><pre id="svcOut" class="mb-0"></pre></div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-outline-secondary btn-sm me-auto" id="svcModalRefresh"><i class="fa-solid fa-arrows-rotate me-1"></i>{{ _("Actualiser") }}</button>
+				<button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal">{{ _("Fermer") }}</button>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+	var box = document.getElementById('svc'), msg = document.getElementById('svcMsg');
+	var search = document.getElementById('svcSearch'), stateSel = document.getElementById('svcState');
+	var statusUrl = {{ url_for('system_service_status', system_id=system.id)|tojson }};
+	var actionUrl = {{ url_for('system_service_action', system_id=system.id)|tojson }};
+	var T = {working: {{ _("En cours…")|tojson }}, failed: {{ _("Lecture impossible :")|tojson }}, loading: {{ _("Lecture des services…")|tojson }}};
+	var modalEl = document.getElementById('svcModal'), modalUnit = null;
+
+	function applyFilter() {
+		var q = search.value.trim().toLowerCase(), st = stateSel.value;
+		document.querySelectorAll('#svcTable tbody tr[data-state]').forEach(function (tr) {
+			var ok = (!q || tr.dataset.text.indexOf(q) !== -1) && (!st || tr.dataset.state === st);
+			tr.classList.toggle('d-none', !ok);
+		});
+	}
+	function load() {
+		box.classList.add('loading');
+		return fetch(box.dataset.url, {credentials: 'same-origin'})
+			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.text(); })
+			.then(function (html) { box.innerHTML = html; applyFilter(); })
+			.catch(function (e) { box.innerHTML = '<div class="alert alert-warning m-3">' + T.failed + ' ' + e.message + '</div>'; })
+			.finally(function () { box.classList.remove('loading'); });
+	}
+	function say(kind, text, output) {
+		msg.innerHTML = '';
+		var div = document.createElement('div');
+		div.className = 'alert alert-' + kind + ' alert-dismissible fade show mb-0';
+		div.appendChild(document.createTextNode(text));
+		if (output) { var pre = document.createElement('pre'); pre.className = 'small mt-2 mb-0'; pre.textContent = output; div.appendChild(pre); }
+		var close = document.createElement('button'); close.type = 'button'; close.className = 'btn-close'; close.setAttribute('data-bs-dismiss', 'alert');
+		div.appendChild(close);
+		msg.appendChild(div);
+	}
+	function showStatus(unit) {
+		modalUnit = unit;
+		document.getElementById('svcModalTitle').textContent = unit;
+		var out = document.getElementById('svcOut');
+		out.textContent = T.loading;
+		bootstrap.Modal.getOrCreateInstance(modalEl).show();
+		fetch(statusUrl + '?unit=' + encodeURIComponent(unit), {credentials: 'same-origin'})
+			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
+			.then(function (d) { out.textContent = d.ok ? d.output : (d.error || ''); })
+			.catch(function (e) { out.textContent = T.failed + ' ' + e.message; });
+	}
+	function run(action, unit, confirmText) {
+		if (confirmText && !window.confirm(confirmText)) { return; }
+		var fd = new FormData(); fd.append('action', action); fd.append('unit', unit);
+		say('info', T.working + ' ' + unit);
+		document.querySelectorAll('.svc-act, #svcRefresh').forEach(function (b) { b.disabled = true; });
+		fetch(actionUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
+			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
+			.then(function (d) { say(d.ok ? 'success' : 'danger', d.message, d.ok ? '' : d.output); })
+			.catch(function (e) { say('danger', T.failed + ' ' + e.message); })
+			.finally(function () { document.getElementById('svcRefresh').disabled = false; load(); });
+	}
+	box.addEventListener('click', function (ev) {
+		var b = ev.target.closest('.svc-act');
+		if (!b || b.disabled) { return; }
+		if (b.dataset.action === 'status') { showStatus(b.dataset.unit); } else { run(b.dataset.action, b.dataset.unit, b.dataset.confirm); }
+	});
+	document.getElementById('svcModalRefresh').addEventListener('click', function () { if (modalUnit) { showStatus(modalUnit); } });
+	document.getElementById('svcRefresh').addEventListener('click', load);
+	search.addEventListener('input', applyFilter);
+	stateSel.addEventListener('change', applyFilter);
+	load();
+})();
+</script>
+{% endblock %}

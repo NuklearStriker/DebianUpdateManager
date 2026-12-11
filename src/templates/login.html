@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang }}">
+	<head>
+		<meta charset="utf-8">
+		<title>{{ _("Debian Update Manager - Login") }}</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+
+		<link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
+		<link rel="stylesheet" href="{{ url_for('static', filename='font-awesome/7.3.1/css/all.min.css') }}">
+		<link rel="stylesheet" href="{{ url_for('static', filename='dist/css/adminlte.min.css') }}">
+	</head>
+
+	<body class="login-page bg-body-secondary">
+		<div class="login-box">
+			<div class="card card-outline card-primary">
+				<div class="card-header">
+					<h1 class="mb-0 text-center fs-3">
+						<i class="fa-brands fa-debian text-danger"></i>
+						<b class="text-danger">Debian</b> Update Manager
+					</h1>
+				</div>
+				<div class="card-body login-card-body">
+					<p class="login-box-msg">{{ _("Connecte-toi pour continuer") }}</p>
+
+					{% with messages = get_flashed_messages() %}
+						{% if messages %}
+							{% for message in messages %}
+								<div class="alert alert-danger" role="alert">{{ message }}</div>
+							{% endfor %}
+						{% endif %}
+					{% endwith %}
+
+					<form method="POST">
+						<div class="input-group mb-3">
+							<input type="text" name="username" class="form-control" placeholder="{{ _("Username") }}" autocomplete="username" autofocus required>
+							<div class="input-group-text"><span class="fa-solid fa-user"></span></div>
+						</div>
+						<div class="input-group mb-3">
+							<input type="password" name="password" class="form-control" placeholder="{{ _("Password") }}" autocomplete="current-password" required>
+							<div class="input-group-text"><span class="fa-solid fa-lock"></span></div>
+						</div>
+						<div class="row">
+							<div class="col-4 ms-auto">
+								<div class="d-grid">
+									<button type="submit" class="btn btn-primary">{{ _("Login") }}</button>
+								</div>
+							</div>
+						</div>
+					</form>
+					{% if ui_langs|length > 1 %}
+					<p class="text-center small mt-3 mb-0">
+						{% for code, lname in ui_langs %}<a href="{{ url_for('set_language', code=code, next=url_for('login')) }}" class="{% if code == ui_lang %}fw-bold text-decoration-none{% endif %}">{{ lname }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+					</p>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+
+		<script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+		<script src="{{ url_for('static', filename='dist/js/adminlte.min.js') }}"></script>
+	</body>
+</html>

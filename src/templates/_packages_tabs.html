@@ -1,0 +1,17 @@
+<ul class="nav nav-tabs mb-3">
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint in ('packages_grouped', 'package_detail') %}active{% endif %}" href="{{ url_for('packages_grouped') }}">
+			<i class="fa-solid fa-layer-group me-1"></i>{{ _("Par paquet") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'packages' %}active{% endif %}" href="{{ url_for('packages') }}">
+			<i class="fa-solid fa-list me-1"></i>{{ _("Détail par système") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint in ('autoremove', 'autoremove_preview') %}active{% endif %}" href="{{ url_for('autoremove') }}">
+			<i class="fa-solid fa-broom me-1"></i>{{ _("Paquets inutilisés") }}
+		</a>
+	</li>
+</ul>

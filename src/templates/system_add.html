@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ajouter un système") }}{% endblock %}
+{% block content %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-success card-outline mb-4">
+			<div class="card-header">
+				<div class="card-title">{{ _("Ajouter un système Linux (Debian / Ubuntu)") }}</div>
+			</div>
+			<form method="POST" onsubmit='var b=this.querySelector("button[type=submit]"); b.disabled=true; b.innerHTML="<span class=\"spinner-border spinner-border-sm me-1\"></span>" + {{ _("Enregistrement en cours…")|tojson|forceescape }};'>
+				<div class="card-body">
+
+					<div class="alert alert-info">
+						<i class="fa-solid fa-circle-info me-1"></i>
+						{{ _("Avec un compte administrateur du serveur, DUM va créer l'utilisateur <b>dum_agent</b>, générer une clé SSH, l'installer sur le serveur et autoriser <code>apt</code> via sudo. Le mot de passe saisi ici n'est <b>pas conservé</b> : seule la clé de <b>dum_agent</b> est enregistrée (chiffrée).") }}
+					</div>
+
+					<div class="row mb-3">
+						<label for="inputHostname" class="col-sm-2 col-form-label">{{ _("IP / Hostname") }}</label>
+						<div class="col-sm-6">
+							<input type="text" class="form-control" id="inputHostname" name="hostname" value="{{ form.hostname }}" placeholder="{{ _("192.168.0.10 ou srv01.exemple.fr") }}" autocomplete="off" required autofocus>
+						</div>
+						<label for="inputPort" class="col-sm-1 col-form-label text-sm-end">{{ _("Port") }}</label>
+						<div class="col-sm-3">
+							<input type="number" class="form-control" id="inputPort" name="port" value="{{ form.port }}" min="1" max="65535" required>
+						</div>
+					</div>
+					<div class="row mb-3">
+						<label for="inputAdminUser" class="col-sm-2 col-form-label">{{ _("Compte admin") }}</label>
+						<div class="col-sm-10">
+							<input type="text" class="form-control" id="inputAdminUser" name="admin_user" value="{{ form.admin_user }}" placeholder="{{ _("root ou un utilisateur sudo") }}" autocomplete="off" required>
+						</div>
+					</div>
+					<div class="row mb-3">
+						<label for="inputAdminPassword" class="col-sm-2 col-form-label">{{ _("Mot de passe") }}</label>
+						<div class="col-sm-10">
+							<input type="password" class="form-control" id="inputAdminPassword" name="admin_password" autocomplete="new-password" required>
+						</div>
+					</div>
+				</div>
+				<div class="card-footer">
+					<button type="submit" class="btn btn-success">{{ _("Enregistrer le système") }}</button>
+					<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary float-end">{{ _("Cancel") }}</a>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

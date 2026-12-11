@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Paquets inutilisés") }}{% endblock %}
+
+{% block content %}
+{% include "_packages_tabs.html" %}
+<div class="card card-outline card-secondary mb-4">
+	<form method="post" action="{{ url_for('autoremove_preview') }}" id="autoremove-form">
+		<div class="card-header">
+			<h3 class="card-title"><i class="fa-solid fa-broom me-1"></i>{{ _("Paquets que <code>apt autoremove</code> supprimerait") }}
+				<span class="badge text-bg-{{ 'warning' if total else 'success' }} ms-1">{{ total }}</span></h3>
+			{% if has_right('packages') %}
+			<div class="card-tools">
+				<button type="submit" class="btn btn-sm btn-danger" id="ar-go" disabled><i class="fa-solid fa-broom me-1"></i>{{ _("Nettoyer la sélection…") }}</button>
+			</div>
+			{% endif %}
+		</div>
+		<div class="card-body p-0">
+			<div class="table-responsive">
+				<table class="table table-striped align-middle mb-0">
+					<thead>
+						<tr>
+							<th>{{ _("Système") }}</th><th class="text-center">{{ _("Inutilisés") }}</th><th>{{ _("Paquets") }}</th><th>{{ _("Dernier contrôle") }}</th>
+							{% if has_right('packages') %}<th style="width:2rem"><input class="form-check-input" type="checkbox" id="ar-all" title="{{ _("Tout cocher") }}"></th>{% endif %}
+						</tr>
+					</thead>
+					<tbody>
+					{% for r in rows %}
+						<tr>
+							<td class="text-nowrap fw-semibold"><a href="{{ url_for('system_detail', system_id=r.system.id) }}">{{ r.system.name }}</a></td>
+							<td class="text-center"><span class="badge text-bg-{{ 'warning' if r.names else 'success' }}">{{ r.names|length }}</span></td>
+							<td class="small">
+								{% for n in r.names[:10] %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if r.names|length > 10 %} … (+{{ r.names|length - 10 }}){% endif %}
+								{% if not r.names %}<span class="text-secondary">—</span>{% endif %}
+							</td>
+							<td class="small text-secondary text-nowrap">{{ r.system.last_check.strftime(_('%d/%m/%Y %H:%M')) if r.system.last_check else '—' }}</td>
+							{% if has_right('packages') %}
+							<td><input class="form-check-input ar-row" type="checkbox" name="system_id" value="{{ r.system.id }}" {% if not r.names %}disabled{% endif %}></td>
+							{% endif %}
+						</tr>
+					{% else %}
+						<tr><td colspan="5" class="text-center text-secondary py-4">{{ _("Aucun système.") }}</td></tr>
+					{% endfor %}
+					</tbody>
+				</table>
+			</div>
+		</div>
+		<div class="card-footer small text-secondary">{{ _("Relevé lors du dernier contrôle (simulation, rien n'est modifié). Un aperçu à jour est refait avant toute suppression.") }}</div>
+	</form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+	var all = document.getElementById('ar-all'), go = document.getElementById('ar-go');
+	var rows = Array.prototype.slice.call(document.querySelectorAll('.ar-row:not(:disabled)'));
+	if (!go) return;
+	function refresh() {
+		var n = rows.filter(function (c) { return c.checked; }).length;
+		go.disabled = n === 0;
+		if (all) { all.checked = n > 0 && n === rows.length; all.indeterminate = n > 0 && n < rows.length; }
+	}
+	if (all) all.addEventListener('change', function () { rows.forEach(function (c) { c.checked = all.checked; }); refresh(); });
+	rows.forEach(function (c) { c.addEventListener('change', refresh); });
+	refresh();
+})();
+</script>
+{% endblock %}

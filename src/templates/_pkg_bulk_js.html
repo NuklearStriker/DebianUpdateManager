@@ -1,0 +1,47 @@
+<script>
+(function () {
+	var boxes = Array.prototype.slice.call(document.querySelectorAll('.pkg-check'));
+	var all = document.getElementById('checkAll');
+	var count = document.getElementById('selCount');
+	var acts = Array.prototype.slice.call(document.querySelectorAll('.act'));
+	function chosen() { return boxes.filter(function (b) { return b.checked; }); }
+	function names(sel) { var out = []; sel.forEach(function (b) { if (out.indexOf(b.dataset.name) < 0) { out.push(b.dataset.name); } }); return out; }
+	function refresh() {
+		var sel = chosen(), n = names(sel).length;
+		count.textContent = sel.length ? '(' + sel.length + ')' : '';
+		all.checked = boxes.length > 0 && sel.length === boxes.length;
+		all.indeterminate = sel.length > 0 && sel.length < boxes.length;
+		acts.forEach(function (a) {
+			var b = a.dataset.build, bad;
+			if (b === 'plain') { bad = false; } else if (b === 'one') { bad = n !== 1; } else if (b === 'one-optional') { bad = n > 1; } else { bad = sel.length === 0; }
+			a.disabled = bad;
+			a.title = !bad ? '' : (b === 'one' || b === 'one-optional') ? {{ _("Sélectionner un seul paquet (éventuellement sur plusieurs systèmes)")|tojson }} : {{ _("Sélectionner au moins une ligne")|tojson }};
+		});
+	}
+	function q(k, v) { return k + '=' + encodeURIComponent(v); }
+	boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+	all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); refresh(); });
+	acts.forEach(function (a) {
+		a.addEventListener('click', function () {
+			var sel = chosen(), parts = [], b = a.dataset.build;
+			if (b === 'plain') { window.location.href = a.dataset.url; return; }
+			if (b === 'names') { names(sel).forEach(function (n) { parts.push(q('package', n)); }); }
+			else if (b === 'pairs') { sel.forEach(function (x) { parts.push(q('item', x.dataset.sid + '|' + x.dataset.name)); }); }
+			else {
+				var n = names(sel);
+				if (n.length === 1) { parts.push(q('package', n[0])); }
+				var ids = [];
+				sel.forEach(function (x) { if (x.dataset.sid && ids.indexOf(x.dataset.sid) < 0) { ids.push(x.dataset.sid); } });
+				if (ids.length) {                                   // la sélection remplace les systèmes pré-cochés de l'URL
+					var url = a.dataset.url.replace(/([?&])system_id=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/\?&/, '?').replace(/&&/g, '&');
+					window.location.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + parts.concat(ids.map(function (i) { return q('system_id', i); })).join('&');
+					return;
+				}
+			}
+			if (!parts.length) { window.location.href = a.dataset.url; return; }
+			window.location.href = a.dataset.url + (a.dataset.url.indexOf('?') >= 0 ? '&' : '?') + parts.join('&');
+		});
+	});
+	refresh();
+})();
+</script>

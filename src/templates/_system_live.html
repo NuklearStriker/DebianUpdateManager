@@ -1,0 +1,103 @@
+{# Fragment « en direct » du détail d'un système (chargé par fetch). Variables : system, res, d, resolved, drift, apt_update, ago #}
+{% macro bar(pct) -%}
+	<div class="progress thin"><div class="progress-bar bg-{{ 'danger' if pct >= 90 else ('warning' if pct >= 75 else 'success') }}" style="width: {{ pct }}%"></div></div>
+{%- endmacro %}
+{% macro kpi(color, icon, value, label, sub) -%}
+	<div class="col-6 col-xl-3">
+		<div class="card kpi h-100 mb-0" style="--kpi: var(--bs-{{ color }})"><div class="card-body d-flex align-items-center gap-3">
+			<div class="kpi-icon"><i class="fa-solid fa-{{ icon }}"></i></div>
+			<div><div class="kpi-value">{{ value }}</div><div class="text-secondary">{{ label }}</div><div class="small text-secondary">{{ sub }}</div></div>
+		</div></div>
+	</div>
+{%- endmacro %}
+
+{% if not res.ok %}
+<div class="alert alert-warning mb-3"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Informations en direct indisponibles : {error}", error=res.error) }}
+	{% if resolved %}<div class="small mt-1">{{ _("Adresse résolue par DUM :") }} <span class="font-monospace">{{ resolved }}</span></div>{% endif %}</div>
+{% else %}
+{% if current_user.is_admin and d.rights_missing %}
+{% set missing %}{% for m in d.rights_missing %}{{ _(m) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+	<span><i class="fa-solid fa-lock me-1"></i>{{ _("Droits de {user} incomplets sur ce serveur : {missing}.", user=system.ssh_user, missing=missing) }}</span>
+	<a href="{{ url_for('system_rights', system_id=system.id, next=url_for('system_detail', system_id=system.id)) }}" class="btn btn-warning btn-sm"><i class="fa-solid fa-key me-1"></i>{{ _("Mettre à jour les droits") }}</a>
+</div>
+{% endif %}
+{% set load1 = d.load[0] if d.load else none %}
+{% set load_pct = ((100 * load1 / d.cpus)|round|int) if (load1 is not none and d.cpus) else none %}
+<div class="row g-3 mb-3">
+	{{ kpi('primary', 'clock', d.uptime, _('Uptime'), (_('Démarré le {date}', date=d.boot)) if d.boot else '') }}
+	{{ kpi('danger' if (load_pct is not none and load_pct >= 100) else ('warning' if (load_pct is not none and load_pct >= 70) else 'success'), 'gauge-high',
+		(d.load[0]|string|replace('.', ',')) if d.load else '—', _('Charge (1 min)'),
+		((_('5 min {a} · 15 min {b}', a=d.load[1], b=d.load[2])) if d.load else '') ~ ((' · ' ~ d.cpus ~ ' CPU') if d.cpus else '')) }}
+	{% if d.mem %}{{ kpi('danger' if d.mem.pct >= 90 else ('warning' if d.mem.pct >= 75 else 'success'), 'memory', d.mem.pct ~ ' %', _('Mémoire'), d.mem.used ~ ' / ' ~ d.mem.total) }}
+	{% else %}{{ kpi('secondary', 'memory', '—', _('Mémoire'), '') }}{% endif %}
+	{% if d.disk_max is not none %}{{ kpi('danger' if d.disk_max >= 90 else ('warning' if d.disk_max >= 75 else 'success'), 'hard-drive', d.disk_max ~ ' %', _('Disque le plus plein'), (d.disks|sort(attribute='pct', reverse=true))[0].mount) }}
+	{% else %}{{ kpi('secondary', 'hard-drive', '—', _('Disques'), '') }}{% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+	<div class="col-lg-4">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-network-wired me-2 text-secondary"></i>{{ _("Réseau") }}</h3></div>
+			<div class="card-body p-0">
+				<table class="table table-sm align-middle mb-0">
+					<tbody>
+					{% for ip in d.ips %}
+						<tr><td class="text-secondary" style="width:6.5rem">{{ ip.iface }}</td><td class="font-monospace small">{{ ip.addr }}{% if ip.v6 %} <span class="badge text-bg-light text-secondary border">{{ _("IPv6") }}</span>{% endif %}</td></tr>
+					{% else %}
+						<tr><td colspan="2" class="text-secondary">{{ _("Aucune adresse globale détectée.") }}</td></tr>
+					{% endfor %}
+					{% if d.gateway %}<tr><td class="text-secondary">{{ _("Passerelle") }}</td><td class="font-monospace small">{{ d.gateway }}</td></tr>{% endif %}
+					{% if d.dns %}<tr><td class="text-secondary">{{ _("DNS") }}</td><td class="font-monospace small">{{ d.dns|join(', ') }}</td></tr>{% endif %}
+					<tr><td class="text-secondary">{{ _("Nom d'hôte") }}</td><td>{{ d.host or '—' }}</td></tr>
+					{% if resolved %}<tr><td class="text-secondary">{{ _("Vue par DUM") }}</td><td class="font-monospace small">{{ resolved }}</td></tr>{% endif %}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<div class="col-lg-4">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-microchip me-2 text-secondary"></i>{{ _("Système") }}</h3></div>
+			<div class="card-body p-0">
+				<table class="table table-sm align-middle mb-0">
+					<tbody>
+						<tr><td class="text-secondary" style="width:8rem">{{ _("Distribution") }}</td><td>{{ d.os or '—' }}</td></tr>
+						<tr><td class="text-secondary">{{ _("Noyau") }}</td><td class="font-monospace small">{{ d.kernel or '—' }} {{ d.arch }}</td></tr>
+						{% if d.cpu_model %}<tr><td class="text-secondary">{{ _("Processeur") }}</td><td class="small">{{ d.cpu_model }}{% if d.cpus %} <span class="text-secondary">× {{ d.cpus }}</span>{% endif %}</td></tr>{% endif %}
+						{% if d.virt %}<tr><td class="text-secondary">{{ _("Virtualisation") }}</td><td>{{ d.virt }}</td></tr>{% endif %}
+						<tr><td class="text-secondary">{{ _("Fuseau") }}</td><td>{{ d.timezone or '—' }}</td></tr>
+						{% if drift is not none %}<tr><td class="text-secondary">{{ _("Horloge") }}</td><td>{% if drift|abs > 30 %}<span class="text-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("décalage de {drift} s avec DUM", drift=drift) }}</span>{% else %}<span class="text-success">{{ _("synchronisée avec DUM") }}</span>{% endif %}</td></tr>{% endif %}
+						<tr><td class="text-secondary">{{ _("Sessions") }}</td><td>{% if d.users %}{{ d.users|join(', ') }}{% else %}<span class="text-secondary">{{ _("aucune") }}</span>{% endif %}</td></tr>
+						<tr><td class="text-secondary">{{ _("Services en échec") }}</td><td>{% if d.failed %}{% for u in d.failed %}<span class="badge text-bg-danger me-1">{{ u }}</span>{% endfor %}{% else %}<span class="text-success">{{ _("aucun") }}</span>{% endif %}</td></tr>
+						<tr><td class="text-secondary">{{ _("Dernier apt update") }}</td><td>{% if apt_update %}{{ ago(apt_update) }}{% else %}<span class="text-secondary">{{ _("inconnu") }}</span>{% endif %}</td></tr>
+						{% if d.last_apt_date %}<tr><td class="text-secondary">{{ _("Dernière opération apt") }}</td><td class="small">{{ d.last_apt_date }}<div class="text-secondary font-monospace text-break">{{ d.last_apt_cmd|truncate(80) }}</div></td></tr>{% endif %}
+						{% if d.reboot_pkgs %}<tr><td class="text-secondary">{{ _("Redémarrage dû à") }}</td><td class="small">{{ d.reboot_pkgs|join(', ') }}</td></tr>{% endif %}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<div class="col-lg-4">
+		<div class="card card-primary card-outline h-100 mb-0">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-hard-drive me-2 text-secondary"></i>{{ _("Stockage et mémoire") }}</h3></div>
+			<div class="card-body">
+				{% for disk in d.disks %}
+				<div class="mb-3">
+					<div class="d-flex justify-content-between small"><span><b>{{ disk.mount }}</b> <span class="text-secondary">{{ disk.type }}</span></span><span class="text-secondary">{{ disk.used }} / {{ disk.size }} ({{ disk.pct }} %)</span></div>
+					{{ bar(disk.pct) }}
+				</div>
+				{% endfor %}
+				{% if d.mem %}
+				<div class="mb-3"><div class="d-flex justify-content-between small"><span><b>{{ _("Mémoire") }}</b></span><span class="text-secondary">{{ d.mem.used }} / {{ d.mem.total }} ({{ d.mem.pct }} %)</span></div>{{ bar(d.mem.pct) }}</div>
+				{% endif %}
+				{% if d.swap %}
+				<div class="mb-0"><div class="d-flex justify-content-between small"><span><b>{{ _("Swap") }}</b></span><span class="text-secondary">{{ d.swap.used }} / {{ d.swap.total }} ({{ d.swap.pct }} %)</span></div>{{ bar(d.swap.pct) }}</div>
+				{% endif %}
+			</div>
+		</div>
+	</div>
+</div>
+{% endif %}

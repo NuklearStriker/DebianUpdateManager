@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Vulnérabilités") }}{% endblock %}
+
+{% block content %}
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title"><i class="fa-solid fa-bug me-1 text-secondary"></i>{{ _("Vulnérabilités (CVE) de tous les systèmes") }}</h3>
+		{% if current_user.is_admin %}
+		<div class="card-tools">
+			<form method="post" action="{{ url_for('admin_cve_refresh') }}" class="d-inline">
+				<button class="btn btn-outline-secondary btn-sm" {% if meta.requested %}disabled{% endif %}><i class="fa-solid fa-arrows-rotate me-1"></i>{{ _("Actualiser la base Debian") }}</button>
+			</form>
+		</div>
+		{% endif %}
+	</div>
+	{% if not enabled %}
+	<div class="card-body"><div class="alert alert-secondary mb-0">{{ _("L'analyse des CVE est désactivée (Configuration → Vulnérabilités).") }}</div></div>
+	{% elif not meta.refreshed_at %}
+	<div class="card-body"><div class="alert alert-info mb-0"><i class="fa-solid fa-hourglass-half me-1"></i>{{ _("La base Debian n'est pas encore téléchargée : le worker s'en charge au prochain cycle (quelques minutes).") }}
+		{% if meta.error %}<div class="small mt-2 text-danger">{{ meta.error }}</div>{% endif %}</div></div>
+	{% else %}
+	{% if meta.error %}<div class="alert alert-danger rounded-0 mb-0 small"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Dernier téléchargement de la base Debian en échec :") }} {{ meta.error }}</div>{% endif %}
+	<form method="get" class="card-body border-bottom">
+		<div class="row g-2 align-items-center">
+			{% if args.get('src') %}<div class="col-auto"><input type="hidden" name="src" value="{{ args.get('src') }}">
+				{% set rest = args.to_dict() %}{% set _rm = rest.pop('src', None) %}
+				<span class="badge text-bg-primary fs-6 fw-normal">{{ _("Paquet source : {src}", src=args.get('src')) }} <a href="{{ url_for('cves_overview', **rest) }}" class="text-white ms-1" title="{{ _('Retirer ce filtre') }}">&times;</a></span></div>{% endif %}
+			<div class="col-12 col-md">
+				<div class="input-group"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+					<input type="search" name="q" value="{{ args.get('q', '') }}" class="form-control" placeholder="{{ _('CVE, paquet, mot de la description…') }}" autocomplete="off"></div>
+			</div>
+			<div class="col-6 col-md-auto">
+				<select name="state" class="form-select" onchange="this.form.submit()">
+					<option value="">{{ _("Tous les états") }}</option>
+					<option value="fixable" {% if args.get('state') == 'fixable' %}selected{% endif %}>{{ _("Correctif disponible") }}</option>
+					<option value="fix_pending" {% if args.get('state') == 'fix_pending' %}selected{% endif %}>{{ _("Corrigée, pas dans vos dépôts") }}</option>
+					<option value="unfixed" {% if args.get('state') == 'unfixed' %}selected{% endif %}>{{ _("Non corrigée") }}</option>
+				</select>
+			</div>
+			<div class="col-6 col-md-auto">
+				<select name="severity" class="form-select" onchange="this.form.submit()">
+					<option value="">{{ _("Toutes les gravités") }}</option>
+					{% for sv in ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW') %}<option value="{{ sv }}" {% if args.get('severity') == sv %}selected{% endif %}>{{ sv }}</option>{% endfor %}
+					<option value="UNKNOWN" {% if args.get('severity') == 'UNKNOWN' %}selected{% endif %}>{{ _("Sans score") }}</option>
+				</select>
+			</div>
+			<div class="col-auto">
+				<div class="form-check"><input class="form-check-input" type="checkbox" name="low" value="1" id="cveLow" {% if args.get('low') == '1' %}checked{% endif %} onchange="this.form.submit()">
+					<label class="form-check-label small" for="cveLow">{{ _("Inclure les peu importantes") }}</label></div>
+			</div>
+		</div>
+	</form>
+	<div class="table-responsive">
+		<table class="table table-hover table-sm align-middle mb-0">
+			<thead><tr><th>{{ _("CVE") }}</th><th>{{ _("Gravité") }}</th><th>{{ _("Paquets") }}</th><th class="text-center">{{ _("Systèmes touchés") }}</th><th class="text-center">{{ _("Correctif disponible sur") }}</th><th>{{ _("Description") }}</th></tr></thead>
+			<tbody>
+			{% for g in items %}
+				<tr>
+					<td class="text-nowrap"><a href="{{ url_for('cve_detail', cve_id=g.cve) }}" class="fw-semibold">{{ g.cve }}</a></td>
+					<td class="text-nowrap">
+						{% if g.severity %}<span class="badge text-bg-{{ cve_sev_classes[g.severity] }}">{{ g.severity }}</span>{% if g.cvss is not none %} <span class="small text-secondary">{{ '%.1f'|format(g.cvss) }}</span>{% endif %}
+						{% elif g.urgency %}<span class="badge text-bg-light border" title="{{ _('Urgence Debian (NVD pas encore consulté)') }}">{{ g.urgency }}</span>{% else %}—{% endif %}
+					</td>
+					<td class="small">{{ g.packages|sort|join(', ') }}</td>
+					<td class="text-center"><span class="badge text-bg-secondary">{{ g.systems|length }} / {{ system_count }}</span></td>
+					<td class="text-center">{% if g.fixable %}<span class="badge text-bg-success">{{ g.fixable|length }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+					<td class="small text-secondary">{% if g.info and g.info.description %}{{ g.info.description|truncate(120) }}{% else %}—{% endif %}</td>
+				</tr>
+			{% else %}
+				<tr><td colspan="6" class="text-center text-secondary py-4">{{ _("Aucun résultat.") }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	<div class="card-footer d-flex justify-content-between align-items-center small text-secondary">
+		<span>{{ _("{n} CVE", n=total) }} · {{ _("Base Debian du") }} {{ meta.refreshed_at[:16].replace('T', ' ') }} UTC{% if meta.nvd_pending %} · {{ _("{n} CVE en attente de score NVD", n=meta.nvd_pending) }}{% endif %}</span>
+		{% if pages > 1 %}
+		<span>
+			{% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('cves_overview', page=page - 1, **page_args) }}">&laquo;</a>{% endif %}
+			{{ page }} / {{ pages }}
+			{% if page < pages %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('cves_overview', page=page + 1, **page_args) }}">&raquo;</a>{% endif %}
+		</span>
+		{% endif %}
+	</div>
+	{% endif %}
+</div>
+{% endblock %}

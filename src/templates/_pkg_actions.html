@@ -1,0 +1,21 @@
+{# Menu « Actions » des listes de paquets (droits « update » et/ou « packages » : chaque entrée est filtrée).
+   Variables : build = 'names' (une ligne = un paquet, liste groupée) ou 'pairs' (une ligne = paquet sur un système)
+               pre_system = id d'un système à pré-cocher dans « Installer » (page d'un seul système), sinon vide #}
+<div class="dropdown">
+	<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" id="actionsBtn" data-bs-toggle="dropdown" aria-expanded="false">
+		{{ _("Actions") }} <span class="text-secondary" id="selCount"></span>
+	</button>
+	<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="actionsBtn">
+		{% if has_right('update') %}
+		{% if pre_system and totals is defined and totals.upgradable %}
+		<li><button type="button" class="dropdown-item act" data-build="plain" data-url="{{ url_for('update_new', scope='system', system_id=pre_system, next=request.full_path) }}"><i class="fa-solid fa-cloud-arrow-down fa-fw me-2 text-secondary"></i>{{ _("Tout mettre à jour") }}</button></li>
+		{% endif %}
+		<li><button type="button" class="dropdown-item act" data-build="{{ build }}" data-url="{{ url_for('update_new', scope=('selection' if build == 'pairs' else 'package_all'), next=request.full_path) }}"><i class="fa-solid fa-circle-arrow-up fa-fw me-2 text-secondary"></i>{% if build == 'names' %}{{ _("Mettre à jour (tous les systèmes concernés)") }}{% else %}{{ _("Mettre à jour la sélection") }}{% endif %}</button></li>
+		{% endif %}
+		{% if has_right('packages') %}
+		{% if has_right('update') %}<li><hr class="dropdown-divider"></li>{% endif %}
+		<li><button type="button" class="dropdown-item act" data-build="one-optional" data-always="1" data-url="{{ url_for('package_manage', action='install', system_id=pre_system) }}"><i class="fa-solid fa-box-open fa-fw me-2 text-secondary"></i>{{ _("Installer un paquet…") }}</button></li>
+		<li><button type="button" class="dropdown-item act text-danger" data-build="one" data-url="{{ url_for('package_manage', action='remove') }}"><i class="fa-solid fa-trash-can fa-fw me-2"></i>{{ _("Supprimer le paquet…") }}</button></li>
+		{% endif %}
+	</ul>
+</div>

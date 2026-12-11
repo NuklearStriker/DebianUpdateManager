@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Confirmer la mise à jour") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-10">
+		<div class="card card-warning card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">
+					{% if scope == 'system' and todo|length + busy|length > 1 %}<i class="fa-solid fa-cloud-arrow-down me-1"></i>{{ _("Mettre à jour tous les paquets de {v1} système(s)", v1=todo|length + busy|length) }}
+					{% elif scope == 'system' %}<i class="fa-solid fa-cloud-arrow-down me-1"></i>{{ _("Mettre à jour tous les paquets de « {v1} »", v1=todo[0].system.name if todo else busy[0].system.name) }}
+					{% else %}{% set nrows = todo|map(attribute='rows')|map('length')|sum %}<i class="fa-solid fa-box me-1"></i>{{ _("Mettre à jour") }} {% if nrows == 1 %}{{ _("« {v1} » sur « {v2} »", v1=todo[0].rows[0].name, v2=todo[0].system.name) }}{% else %}{{ _("{nrows} paquet(s) sur {v1} système(s)", nrows=nrows, v1=todo|length) }}{% endif %}{% endif %}
+				</h3>
+			</div>
+			<form method="post" action="{{ url_for('update_new') }}">
+				<input type="hidden" name="scope" value="{{ scope }}">
+				{% for sid in request.values.getlist('system_id') %}<input type="hidden" name="system_id" value="{{ sid }}">{% endfor %}
+				{% for v in request.values.getlist('package') %}<input type="hidden" name="package" value="{{ v }}">{% endfor %}
+				{% for v in request.values.getlist('item') %}<input type="hidden" name="item" value="{{ v }}">{% endfor %}
+				<input type="hidden" name="next" value="{{ back }}">
+
+				<div class="card-body">
+					{% if busy %}
+					<div class="alert alert-info">
+						<i class="fa-solid fa-hourglass-half me-1"></i>{% set busynames %}<b>{% for t in busy %}{{ t.system.name }}{% if not loop.last %}, {% endif %}{% endfor %}</b>{% endset %}{{ _("Déjà en cours de mise à jour, ces systèmes seront ignorés : {names}", names=busynames) }}
+					</div>
+					{% endif %}
+
+					{% if scope == 'system' and todo|length > 1 %}
+						<p>{{ _("La commande <code>apt-get upgrade</code> sera lancée sur <b>{count}</b> systèmes, en parallèle.", count=todo|length) }}</p>
+						<div class="table-responsive border rounded">
+							<table class="table table-sm table-striped align-middle mb-0">
+								<thead class="table-light"><tr><th>{{ _("Système") }}</th><th class="text-center">{{ _("Paquets à mettre à jour") }}</th><th class="text-center">{{ _("Dont sécurité") }}</th></tr></thead>
+								<tbody>
+								{% for t in todo %}
+									<tr>
+										<td class="text-nowrap">{{ t.system.name }}</td>
+										<td class="text-center">{{ t.rows|length or t.system.pending_updates }}</td>
+										<td class="text-center">{{ t.system.security_updates or 0 }}</td>
+									</tr>
+								{% endfor %}
+								</tbody>
+							</table>
+						</div>
+					{% elif scope == 'system' and todo %}
+						{% set rows = todo[0].rows %}
+						<p>{% if todo[0].system.security_updates %}{{ _("La commande <code>apt-get upgrade</code> sera lancée sur <b>{name}</b> ({host}). <b>{count}</b> paquet(s) à mettre à jour, dont <b>{security}</b> de sécurité.", name=todo[0].system.name, host=todo[0].system.hostname, count=rows|length, security=todo[0].system.security_updates) }}{% else %}{{ _("La commande <code>apt-get upgrade</code> sera lancée sur <b>{name}</b> ({host}). <b>{count}</b> paquet(s) à mettre à jour.", name=todo[0].system.name, host=todo[0].system.hostname, count=rows|length) }}{% endif %}</p>
+						<div class="table-responsive border rounded" style="max-height: 22rem;">
+							<table class="table table-sm table-striped align-middle mb-0">
+								<thead class="table-light position-sticky top-0"><tr><th>{{ _("Paquet") }}</th><th>{{ _("Version installée") }}</th><th>{{ _("Version disponible") }}</th></tr></thead>
+								<tbody>
+								{% for p in rows %}
+									<tr>
+										<td class="text-nowrap">{{ p.name }}</td>
+										<td class="text-nowrap font-monospace small">{{ p.version }}</td>
+										<td class="text-nowrap"><span class="font-monospace small">{{ p.candidate_version }}</span>
+											{% if p.is_security %}<span class="badge text-bg-danger ms-1">{{ _("Sécurité") }}</span>{% endif %}</td>
+									</tr>
+								{% endfor %}
+								</tbody>
+							</table>
+						</div>
+					{% elif todo %}
+						<p>{{ _("La commande <code>apt-get install --only-upgrade</code> sera lancée sur chaque système, avec les paquets ci-dessous. Elle ne met à jour que ces paquets : un paquet absent n'est pas installé.") }}</p>
+						<div class="table-responsive border rounded" style="max-height: 24rem;">
+							<table class="table table-sm table-striped align-middle mb-0">
+								<thead class="table-light position-sticky top-0"><tr><th>{{ _("Système") }}</th><th>{{ _("Paquet") }}</th><th>{{ _("Version installée") }}</th><th>{{ _("Version disponible") }}</th></tr></thead>
+								<tbody>
+								{% for t in todo %}{% for p in t.rows %}
+									<tr>
+										<td class="text-nowrap">{{ t.system.name if loop.first else '' }}</td>
+										<td class="text-nowrap">{{ p.name }}</td>
+										<td class="text-nowrap font-monospace small">{{ p.version }}</td>
+										<td class="text-nowrap"><span class="font-monospace small">{{ p.candidate_version }}</span>
+											{% if p.is_security %}<span class="badge text-bg-danger ms-1">{{ _("Sécurité") }}</span>{% endif %}</td>
+									</tr>
+								{% endfor %}{% endfor %}
+								</tbody>
+							</table>
+						</div>
+					{% endif %}
+
+					{% if todo %}
+					<p class="text-secondary small mt-3 mb-0">
+						{% if scope == 'system' %}{{ _("Les paquets installés passent à leur dernière version : aucun paquet n'est installé ni retiré, et la distribution ne change pas de version.") }}{% endif %}
+						{{ _("Un redémarrage du serveur peut ensuite être nécessaire (DUM l'indiquera, sans redémarrer lui-même). Les fichiers de configuration modifiés localement sont conservés.") }}
+					</p>
+					{% endif %}
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ back }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					{% if todo %}
+					<button type="submit" class="btn btn-warning ms-auto"><i class="fa-solid fa-play me-1"></i>{{ _("Lancer la mise à jour") }}</button>
+					{% endif %}
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

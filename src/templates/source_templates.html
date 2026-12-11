@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Templates apt") }}{% endblock %}
+{% block content %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">{{ _("Templates de fichiers de sources apt") }}</h3>
+				<div class="card-tools"><a href="{{ url_for('source_template_new') }}" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i>{{ _("Nouveau template") }}</a></div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead><tr><th>{{ _("Nom") }}</th><th>{{ _("Fichier cible") }}</th><th>{{ _("Description") }}</th><th>{{ _("Modifié") }}</th><th class="text-end">{{ _("Actions") }}</th></tr></thead>
+						<tbody>
+						{% for t in templates_ %}
+							<tr>
+								<td class="text-nowrap fw-semibold"><i class="fa-solid fa-file-code me-2 text-secondary"></i>{{ t.name }}</td>
+								<td class="font-monospace small text-nowrap">{{ t.path }}</td>
+								<td class="text-secondary">{{ t.description or '—' }}</td>
+								<td class="text-nowrap text-secondary">{{ t.updated_at.strftime(_('%d/%m/%Y %H:%M')) }}</td>
+								<td class="text-end text-nowrap">
+									<a href="{{ url_for('source_template_deploy', template_id=t.id, system_id=selected) }}" class="btn btn-success btn-sm"><i class="fa-solid fa-rocket me-1"></i>{{ _("Déployer") }}</a>
+									<a href="{{ url_for('source_template_edit', template_id=t.id) }}" class="btn btn-outline-secondary btn-sm" title="{{ _("Modifier") }}"><i class="fa-solid fa-pen"></i></a>
+									<form method="post" action="{{ url_for('source_template_delete', template_id=t.id) }}" class="d-inline"
+										onsubmit="return confirm({{ _("Supprimer ce template ? Les fichiers déjà déployés sur les serveurs ne sont pas touchés.")|tojson|forceescape }});">
+										<button type="submit" class="btn btn-outline-danger btn-sm" title="{{ _("Supprimer") }}"><i class="fa-solid fa-trash-can"></i></button>
+									</form>
+								</td>
+							</tr>
+						{% else %}
+							<tr><td colspan="5" class="text-center text-secondary py-4">{{ _("Aucun template. Crée-en un, ou copie un fichier existant depuis la page « Sources apt » d'un système.") }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}

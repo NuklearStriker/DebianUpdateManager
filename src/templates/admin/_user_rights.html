@@ -1,0 +1,26 @@
+{# Cases des droits d'écriture d'un utilisateur. À inclure dans user_add.html et user_edit.html, juste après la case « is admin ».
+   Variables : permissions (liste des droits, fournie par la route), selected (ensemble des droits déjà accordés) #}
+<div class="row mb-3" id="rightsBlock">
+	<label class="col-sm-2 col-form-label">{{ _("Droits") }}</label>
+	<div class="col-sm-10">
+		<div id="rightsBoxes">
+			{% for key, label, help in permissions %}
+			<div class="form-check mb-1">
+				<input class="form-check-input" type="checkbox" id="perm-{{ key }}" name="perm_{{ key }}" value="1" {% if key in selected %}checked{% endif %}>
+				<label class="form-check-label" for="perm-{{ key }}">{{ _(label) }}</label>
+				<div class="form-text mt-0">{{ _(help) }}</div>
+			</div>
+			{% endfor %}
+		</div>
+		<div class="form-text mt-2">
+			<i class="fa-solid fa-circle-info me-1"></i>{{ _("La consultation est ouverte à tout compte connecté. Un administrateur a tous les droits, et seul lui gère les utilisateurs, la configuration, les systèmes (ajout, suppression, vérification) et les droits sudo.") }}
+		</div>
+	</div>
+</div>
+<script>
+	(function () {
+		var admin = document.querySelector('input[name=is_admin]'), box = document.getElementById('rightsBoxes');
+		function sync() { box.style.opacity = admin.checked ? '.45' : ''; box.style.pointerEvents = admin.checked ? 'none' : ''; box.title = admin.checked ? {{ _("Un administrateur a tous les droits")|tojson }} : ''; }
+		if (admin) { admin.addEventListener('change', sync); sync(); }
+	})();
+</script>

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Paquets inutilisés de {name}", name=system.name) }}{% endblock %}
+
+{% block content %}
+{% include "_systems_tabs.html" %}
+
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">
+					<i class="fa-brands fa-linux me-1 text-secondary"></i>{{ _("Paquets inutilisés de « {name} »", name=system.name) }}
+					<span class="text-secondary fs-6 ms-1">{{ system.hostname }}{% if system.port != 22 %}:{{ system.port }}{% endif %}</span>
+				</h3>
+				<div class="card-tools">
+					{% if has_right('packages') and total and not system.active_job %}
+					<a href="{{ url_for('autoremove_preview', system_id=system.id) }}" class="btn btn-danger btn-sm me-1"><i class="fa-solid fa-broom me-1"></i>{{ _("Lancer autoremove…") }}</a>
+					{% endif %}
+					<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>
+				</div>
+			</div>
+
+			<div class="card-body border-bottom">
+				<div class="d-flex flex-wrap gap-3 mb-3">
+					<span><span class="badge text-bg-{{ 'warning' if total else 'success' }}">{{ total }}</span> {{ _("paquet(s) inutilisé(s)") }}</span>
+					<span class="text-secondary">{{ _("sur {installed} paquet(s) installé(s)", installed=installed) }}</span>
+					{% if system.last_check %}<span class="text-secondary">{{ _("Relevé du {v1} (UTC)", v1=system.last_check.strftime(_('%d/%m/%Y à %H:%M'))) }}</span>{% endif %}
+				</div>
+				<p class="small text-secondary mb-3">{{ _("Paquets installés automatiquement comme dépendances et plus nécessaires : <code>apt autoremove</code> les supprimerait. Un aperçu à jour est refait avant toute suppression.") }}</p>
+
+				<form method="get" class="row g-2 align-items-center">
+					<div class="col-12 col-md">
+						<div class="input-group">
+							<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+							<input type="search" name="q" value="{{ q }}" class="form-control" placeholder="{{ _("Rechercher un paquet…") }}" autocomplete="off">
+						</div>
+					</div>
+					<div class="col-auto">
+						<button type="submit" class="btn btn-primary">{{ _("Filtrer") }}</button>
+						{% if q %}<a href="{{ url_for('system_unused', system_id=system.id) }}" class="btn btn-outline-secondary">{{ _("Réinitialiser") }}</a>{% endif %}
+					</div>
+				</form>
+			</div>
+
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead>
+							<tr><th>{{ _("Paquet") }}</th><th>{{ _("Version installée") }}</th><th>{{ _("Architecture") }}</th></tr>
+						</thead>
+						<tbody>
+							{% for p in pagination.items %}
+							<tr>
+								<td class="text-nowrap"><i class="fa-solid fa-box me-2 text-secondary"></i><a href="{{ url_for('package_detail', name=p.name) }}" class="link-body-emphasis text-decoration-none" title="{{ _("Voir ce paquet sur tous les systèmes") }}">{{ p.name }}</a></td>
+								<td class="text-nowrap font-monospace small">{{ p.version }}</td>
+								<td class="text-secondary">{{ p.architecture or '—' }}</td>
+							</tr>
+							{% else %}
+							<tr><td colspan="3" class="text-center text-secondary py-4">
+								{% if total == 0 %}{{ _("Aucun paquet inutilisé sur ce système.") }}{% else %}{{ _("Aucun paquet ne correspond à cette recherche.") }}{% endif %}
+							</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			{% if pagination.pages > 1 %}
+			<div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+				<span class="text-secondary">
+					{{ _("{v1}–{v2} sur {total}", v1=(pagination.page - 1) * pagination.per_page + 1, v2=(pagination.page - 1) * pagination.per_page + pagination.items|length, total=pagination.total) }}
+				</span>
+				<nav aria-label="{{ _("Pagination") }}">
+					<ul class="pagination pagination-sm mb-0">
+						<li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+							<a class="page-link" href="{{ url_for('system_unused', system_id=system.id, page=pagination.prev_num, q=q or None) if pagination.has_prev else '#' }}">&laquo;</a>
+						</li>
+						{% for n in pagination.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
+							{% if n %}
+								<li class="page-item {% if n == pagination.page %}active{% endif %}"><a class="page-link" href="{{ url_for('system_unused', system_id=system.id, page=n, q=q or None) }}">{{ n }}</a></li>
+							{% else %}
+								<li class="page-item disabled"><span class="page-link">…</span></li>
+							{% endif %}
+						{% endfor %}
+						<li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+							<a class="page-link" href="{{ url_for('system_unused', system_id=system.id, page=pagination.next_num, q=q or None) if pagination.has_next else '#' }}">&raquo;</a>
+						</li>
+					</ul>
+				</nav>
+			</div>
+			{% endif %}
+		</div>
+	</div>
+</div>
+{% endblock %}

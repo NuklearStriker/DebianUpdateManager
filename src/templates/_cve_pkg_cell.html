@@ -1,0 +1,11 @@
+{# Cellule « CVE » de la page Paquets. Variables : cv (résumé ou None), cve_link (adresse de la liste filtrée) #}
+{% if cv %}
+<a href="{{ cve_link }}" class="text-decoration-none text-nowrap" title="{{ _('CVE du paquet source « {src} » (hors peu importantes) : {n}', src=cv.src, n=cv.total) }}">
+	{% if cv.CRITICAL %}<span class="badge text-bg-danger" title="CRITICAL">{{ cv.CRITICAL }}</span>{% endif %}
+	{% if cv.HIGH %}<span class="badge text-bg-warning text-dark" title="HIGH">{{ cv.HIGH }}</span>{% endif %}
+	{% if cv.MEDIUM %}<span class="badge text-bg-info text-dark" title="MEDIUM">{{ cv.MEDIUM }}</span>{% endif %}
+	{% if cv.LOW %}<span class="badge text-bg-secondary" title="LOW">{{ cv.LOW }}</span>{% endif %}
+	{% if cv.UNKNOWN %}<span class="badge text-bg-light border text-dark" title="{{ _('Sans score NVD') }}">{{ cv.UNKNOWN }}</span>{% endif %}
+	{% if cv.fixable %}<i class="fa-solid fa-circle-arrow-up text-success ms-1" title="{{ _('Correctif disponible : {n}', n=cv.fixable) }}"></i>{% endif %}
+</a>
+{% else %}<span class="text-secondary">—</span>{% endif %}

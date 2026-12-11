@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Users") }}{% endblock %}
+{% block content %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">{{ _("Utilisateurs") }}</h3>
+				<div class="card-tools">
+					<div class="btn-group">
+						<button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+							{{ _("Actions") }}
+						</button>
+						<ul class="dropdown-menu dropdown-menu-end">
+							<li><a class="dropdown-item" href="{{ url_for('admin_user_add') }}">{{ _("Add") }}</a></li>
+						</ul>
+					</div>
+				</div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead>
+							<tr>
+								<th>{{ _("Username") }}</th>
+								<th>{{ _("Email") }}</th>
+								<th>{{ _("Role") }}</th>
+								<th class="text-center" style="width: 80px;"></th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for user in users %}
+							<tr>
+								<td>{{ user.username }}</td>
+								<td>{{ user.email }}</td>
+								<td>{% if user.is_admin %}<span class="badge text-bg-danger">{{ _("Administrator") }}</span>
+									{% else %}{% set held = user.rights() %}{% for key, label, help in permissions_list if key in held %}<span class="badge text-bg-secondary me-1" title="{{ _(help) }}">{{ _(label) }}</span>{% else %}<span class="text-secondary small">{{ _("Lecture seule") }}</span>{% endfor %}{% endif %}</td>
+								<td class="text-center d-flex align-items-center justify-content-center gap-2">
+									<a href="{{ url_for('admin_user_edit', user_id=user.id) }}" title="{{ _("Modifier") }}">
+										<i class="fa-solid fa-pen-to-square text-primary"></i>
+									</a>
+                                    <form method="post" action="{{ url_for('admin_user_del', user_id=user.id) }}" onsubmit="return confirm({{ _("Supprimer {name} ?", name=user.username)|tojson|forceescape }});">
+                                        <button type="submit" class="btn p-0 border-0 bg-transparent" aria-label="{{ _("Supprimer {username}", username=user.username) }}" title="{{ _("Supprimer {username}", username=user.username) }}" {% if user.id == 1 %}disabled{% endif %}>
+                                            <i class="fa-solid fa-square-xmark text-danger"></i>
+                                        </button>
+                                    </form>
+								</td>
+							</tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}

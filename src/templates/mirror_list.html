@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}{{ _("mirror.list") }}{% endblock %}
+{% block content %}
+{% include "_mirror_tabs.html" %}
+
+{% if source %}<div class="alert alert-info"><i class="fa-solid fa-circle-info me-1"></i>{{ source }}</div>{% endif %}
+
+{% if errors %}
+<div class="alert alert-danger">
+	<div class="fw-semibold mb-1"><i class="fa-solid fa-circle-xmark me-1"></i>{{ _("{n} erreur(s) : le fichier ne peut pas être enregistré.", n=errors|length) }}</div>
+	<ul class="mb-0 small">{% for line, msg in errors %}<li>{% if line %}{{ _("ligne {n}", n=line) }} : {% endif %}{{ msg }}</li>{% endfor %}</ul>
+</div>
+{% elif checked %}
+<div class="alert alert-success py-2"><i class="fa-solid fa-circle-check me-1"></i>{{ _("Syntaxe valide : {n} dépôt(s) reconnu(s).", n=repos|length) }}</div>
+{% endif %}
+{% if warnings %}
+<div class="alert alert-warning">
+	<ul class="mb-0 small">{% for line, msg in warnings %}<li><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ msg }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title"><i class="fa-solid fa-file-lines me-1 text-secondary"></i>{{ _("Dépôts à miroiter") }}</h3>
+		{% if can_manage %}
+		<div class="card-tools d-flex gap-2">
+			<a href="{{ url_for('mirror_list', default=1) }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-rotate-left me-1"></i>{{ _("Valeurs par défaut (Trixie)") }}</a>
+			{% if versions %}
+			<div class="dropdown">
+				<button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-clock-rotate-left me-1"></i>{{ _("Versions précédentes") }}</button>
+				<ul class="dropdown-menu dropdown-menu-end">
+					{% for ident, when, count in versions %}<li><a class="dropdown-item small" href="{{ url_for('mirror_list', version=ident) }}">{{ when.strftime('%Y-%m-%d %H:%M') }} <span class="text-secondary">· {{ _("{n} ligne(s)", n=count) }}</span></a></li>{% endfor %}
+				</ul>
+			</div>
+			{% endif %}
+		</div>
+		{% endif %}
+	</div>
+	<form method="post" action="{{ url_for('mirror_list') }}">
+		<div class="card-body">
+			<textarea name="repos" class="form-control font-monospace small" rows="{{ [[text.count('\n') + 3, 10]|max, 26]|min }}" spellcheck="false" wrap="off"
+				style="white-space: pre; overflow: auto;" {% if not can_manage %}readonly{% endif %}>{{ text }}</textarea>
+			<div class="form-text">{{ _("Une ligne par dépôt, syntaxe d'apt-mirror. Les réglages généraux (threads, débit, signatures…) se règlent dans l'onglet Configuration et sont ajoutés automatiquement.") }}</div>
+		</div>
+		{% if can_manage %}
+		<div class="card-footer d-flex flex-wrap align-items-center gap-3">
+			<button class="btn btn-outline-secondary" name="action" value="check"><i class="fa-solid fa-magnifying-glass-chart me-1"></i>{{ _("Vérifier") }}</button>
+			<button class="btn btn-primary" name="action" value="save"><i class="fa-solid fa-floppy-disk me-1"></i>{{ _("Enregistrer") }}</button>
+			<div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="sync_after" name="sync_after" value="1" {% if not alive %}disabled{% endif %}>
+				<label class="form-check-label small" for="sync_after">{{ _("Lancer une synchronisation après l'enregistrement") }}</label></div>
+		</div>
+		{% else %}
+		<div class="card-footer text-secondary small"><i class="fa-solid fa-lock me-1"></i>{{ _("Lecture seule : le droit « Gérer le miroir APT » est nécessaire pour modifier ce fichier.") }}</div>
+		{% endif %}
+	</form>
+</div>
+
+<div class="card mb-4">
+	<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-circle-question me-1 text-secondary"></i>{{ _("Aide à la saisie") }}</h3>
+		<div class="card-tools"><button class="btn btn-tool" data-bs-toggle="collapse" data-bs-target="#syntax-help"><i class="fa-solid fa-chevron-down"></i></button></div></div>
+	<div class="collapse" id="syntax-help"><div class="card-body small">
+<pre class="mb-2"># Un dépôt : deb [options] URL suite[,suite…] composant [composant…]
+deb [arch=amd64] http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+deb [arch=amd64] http://deb.debian.org/debian-security trixie-security main
+
+# Supprimer du miroir les paquets que le dépôt ne propose plus
+clean http://deb.debian.org/debian
+
+# Ne pas nettoyer un sous-dossier / filtrer des paquets (facultatif)
+skip-clean http://deb.debian.org/debian/dists/trixie/main/installer-amd64
+exclude_binary_packages http://deb.debian.org/debian linux-image-*-dbg</pre>
+		<ul class="mb-0">
+			<li>{{ _("Seuls http et https sont acceptés (pas de FTP), sans identifiants dans l'adresse.") }}</li>
+			<li>{{ _("Options : arch=amd64 (ou amd64,src), by-hash=yes|no|force, signed-by=/usr/share/keyrings/….gpg.") }}</li>
+			<li>{{ _("Directives acceptées : deb, deb-src, clean, skip-clean, http2-disable, gpg_verify, include_* et exclude_* (paquets sources, binaires, sections, tags).") }}</li>
+			<li>{{ _("Les directives « set », « mirror_path » et les scripts ne sont pas acceptées ici.") }}</li>
+		</ul>
+	</div></div>
+</div>
+
+{% if repos %}
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-server me-1 text-secondary"></i>{{ _("Utiliser ce miroir sur les serveurs") }}</h3></div>
+	<div class="card-body">
+		{% if not settings.public_url %}
+		<div class="alert alert-warning small py-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Adresse publiée du miroir non renseignée : « MIROIR:8080 » ci-dessous est à remplacer.") }}
+			{% if current_user.is_admin %}<a href="{{ url_for('mirror_config') }}#publish">{{ _("La renseigner") }}</a>{% endif %}</div>
+		{% endif %}
+		<p class="small text-secondary mb-2">{{ _("Contenu à placer dans /etc/apt/sources.list.d/debian.sources d'un serveur (format deb822) à la place de ses dépôts actuels. Pour plusieurs serveurs à la fois, collez-le dans un template de « Templates apt » puis déployez-le.") }}</p>
+		<div class="d-flex justify-content-between align-items-center mb-1"><strong class="small">debian.sources</strong>
+			<button type="button" class="btn btn-outline-secondary btn-sm" data-copy="#copy-deb822"><i class="fa-regular fa-copy me-1"></i>{{ _("Copier") }}</button></div>
+		<pre class="border rounded p-2 small mb-3" id="copy-deb822">{{ deb822 }}</pre>
+		<div class="d-flex justify-content-between align-items-center mb-1"><strong class="small">{{ _("Ou, au format une ligne par dépôt") }}</strong>
+			<button type="button" class="btn btn-outline-secondary btn-sm" data-copy="#copy-classic"><i class="fa-regular fa-copy me-1"></i>{{ _("Copier") }}</button></div>
+		<pre class="border rounded p-2 small mb-0" id="copy-classic">{{ classic }}</pre>
+	</div>
+</div>
+{% endif %}
+
+<div class="card mb-4">
+	<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-file-code me-1 text-secondary"></i>{{ _("Fichier mirror.list complet (lecture seule)") }}</h3>
+		<div class="card-tools"><button class="btn btn-tool" data-bs-toggle="collapse" data-bs-target="#full-list"><i class="fa-solid fa-chevron-down"></i></button></div></div>
+	<div class="collapse" id="full-list"><div class="card-body p-0"><pre class="mb-0 p-3 small" style="overflow: auto;">{{ full }}</pre></div></div>
+</div>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (b) {
+	b.addEventListener('click', function () {
+		var el = document.querySelector(b.getAttribute('data-copy'));
+		var text = el.textContent;
+		function fallback() { var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+		if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(fallback); } else { fallback(); }
+	});
+});
+</script>
+{% endblock %}

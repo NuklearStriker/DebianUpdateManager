@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{% if system %}{{ _("Paquets de {name}", name=system.name) }}{% else %}{{ _("Packages") }}{% endif %}{% endblock %}
+
+{# URL d'une page de la liste, en conservant la recherche et les filtres #}
+{% macro page_url(n) -%}
+	{{ url_for(request.endpoint, page=n, q=q or None, upgradable=('1' if only_upgradable else None), system=(system_filter if not system else None), **(request.view_args or {})) }}
+{%- endmacro %}
+
+{% block head_extra %}
+<style>.dropdown-item:disabled { opacity: .45; }</style>
+{% endblock %}
+{% block content %}
+{% if system %}
+    {% include "_systems_tabs.html" %}
+{% else %}
+    {% include "_packages_tabs.html" %}
+{% endif %}
+
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">
+					{% if system %}
+						<i class="fa-brands fa-linux me-1 text-secondary"></i>{{ _("Paquets de « {name} »", name=system.name) }}
+						<span class="text-secondary fs-6 ms-1">{{ system.hostname }}{% if system.port != 22 %}:{{ system.port }}{% endif %}</span>
+					{% else %}
+						{{ _("Paquets de tous les systèmes") }}
+					{% endif %}
+				</h3>
+				<div class="card-tools">
+					{% if has_any_right('update', 'packages') %}<div class="d-inline-block me-1">{% set build = 'pairs' %}{% set pre_system = system.id if system else none %}{% include "_pkg_actions.html" %}</div>{% endif %}
+						{% if system and has_right('update') and totals.upgradable %}<a href="{{ url_for('update_new', scope='system', system_id=system.id, next=request.full_path) }}" class="btn btn-success btn-sm me-1"><i class="fa-solid fa-cloud-arrow-down me-1"></i>{{ _("Tout mettre à jour") }}</a>{% endif %}
+						{% if system %}<a href="{{ url_for('systems') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Systèmes") }}</a>{% endif %}
+				</div>
+			</div>
+
+			<div class="card-body border-bottom">
+				<div class="d-flex flex-wrap gap-3 mb-3">
+					<span>{{ _("<b>{all}</b> paquet(s) installé(s)", all=totals.all) }}</span>
+					<span><span class="badge text-bg-{{ 'warning' if totals.upgradable else 'success' }}">{{ totals.upgradable }}</span> {{ _("mise(s) à jour disponible(s)") }}</span>
+					{% if totals.security %}<span><span class="badge text-bg-danger">{{ totals.security }}</span> {{ _("de sécurité") }}</span>{% endif %}
+					{% if system and system.last_check %}<span class="text-secondary">{{ _("Relevé du {v1} (UTC)", v1=system.last_check.strftime(_('%d/%m/%Y à %H:%M'))) }}</span>{% endif %}
+				</div>
+
+				<form method="get" class="row g-2 align-items-center">
+					<div class="col-12 col-md">
+						<div class="input-group">
+							<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+							<input type="search" name="q" value="{{ q }}" class="form-control" placeholder="{{ _("Rechercher un paquet…") }}" autocomplete="off">
+						</div>
+					</div>
+					{% if not system %}
+					<div class="col-12 col-md-3">
+						<select name="system" class="form-select" aria-label="{{ _("Système") }}">
+							<option value="">{{ _("Tous les systèmes") }}</option>
+							{% for s in systems %}<option value="{{ s.id }}" {% if system_filter == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+						</select>
+					</div>
+					{% endif %}
+					<div class="col-auto">
+						<div class="form-check form-switch mb-0">
+							<input class="form-check-input" type="checkbox" role="switch" id="onlyUpgradable" name="upgradable" value="1" {% if only_upgradable %}checked{% endif %}>
+							<label class="form-check-label" for="onlyUpgradable">{{ _("Mises à jour seulement") }}</label>
+						</div>
+					</div>
+					<div class="col-auto">
+						<button type="submit" class="btn btn-primary">{{ _("Filtrer") }}</button>
+						{% if q or only_upgradable or (system_filter and not system) %}
+						<a href="{{ url_for(request.endpoint, **(request.view_args or {})) }}" class="btn btn-outline-secondary">{{ _("Réinitialiser") }}</a>
+						{% endif %}
+					</div>
+				</form>
+			</div>
+
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead>
+							<tr>
+								{% if not system %}<th>{{ _("Système") }}</th>{% endif %}
+								<th>{{ _("Paquet") }}</th>
+								<th>{{ _("Version installée") }}</th>
+								<th>{{ _("Version disponible") }}</th>
+								<th>{{ _("Architecture") }}</th>
+								{% if cve_pkg_enabled() %}<th class="text-center">{{ _("CVE") }}</th>{% endif %}
+								{% if has_any_right('update', 'packages') %}<th class="text-end" style="width: 70px;"><label class="d-inline-flex align-items-center gap-1 mb-0 fw-normal" title="{{ _("Tout sélectionner") }}"><span class="small text-secondary">{{ _("All") }}</span><input class="form-check-input mt-0" type="checkbox" id="checkAll" aria-label="{{ _("Tout sélectionner") }}"></label></th>{% endif %}
+							</tr>
+						</thead>
+						<tbody>
+							{% for p in pagination.items %}
+							<tr>
+								{% if not system %}
+								<td><a href="{{ url_for('system_packages', system_id=p.system.id) }}">{{ p.system.name }}</a></td>
+								{% endif %}
+								<td class="text-nowrap"><i class="fa-solid fa-box me-2 text-secondary"></i><a href="{{ url_for('package_detail', name=p.name) }}" class="link-body-emphasis text-decoration-none" title="{{ _("Voir ce paquet sur tous les systèmes") }}">{{ p.name }}</a></td>
+								<td class="text-nowrap font-monospace small">{{ p.version }}</td>
+								<td class="text-nowrap">
+									{% if p.candidate_version %}
+										<span class="font-monospace small">{{ p.candidate_version }}</span>
+										{% if p.is_security %}<span class="badge text-bg-danger ms-1">{{ _("Sécurité") }}</span>{% else %}<span class="badge text-bg-warning ms-1">{{ _("Mise à jour") }}</span>{% endif %}
+									{% else %}<span class="text-secondary">{{ _("À jour") }}</span>{% endif %}
+								</td>
+								<td class="text-secondary">{{ p.architecture or '—' }}</td>
+								{% if cve_pkg_enabled() %}<td class="text-center">{% set cv = cve_for_package(p) %}{% set cve_link = url_for('system_cves', system_id=p.system_id, src=cv.src) if cv else '' %}{% include "_cve_pkg_cell.html" %}</td>{% endif %}
+								{% if has_any_right('update', 'packages') %}<td class="text-end"><input class="form-check-input pkg-check" type="checkbox" data-sid="{{ p.system_id }}" data-name="{{ p.name }}" aria-label="{{ _("Sélectionner {name} sur {name_2}", name=p.name, name_2=p.system.name) }}"></td>{% endif %}
+							</tr>
+							{% else %}
+							<tr><td colspan="{{ (4 if system else 5) + (1 if cve_pkg_enabled() else 0) + (1 if has_any_right('update', 'packages') else 0) }}" class="text-center text-secondary py-4">
+								{% if totals.all == 0 %}
+									{{ _("Aucun paquet relevé pour l'instant : l'inventaire est rempli à la prochaine vérification du worker.") }}
+								{% else %}
+									{{ _("Aucun paquet ne correspond à ces critères.") }}
+								{% endif %}
+							</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			{% if pagination.pages > 1 %}
+			<div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+				<span class="text-secondary">
+					{{ _("{v1}–{v2} sur {total}", v1=(pagination.page - 1) * pagination.per_page + 1, v2=(pagination.page - 1) * pagination.per_page + pagination.items|length, total=pagination.total) }}
+				</span>
+				<nav aria-label="{{ _("Pagination") }}">
+					<ul class="pagination pagination-sm mb-0">
+						<li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+							<a class="page-link" href="{{ page_url(pagination.prev_num) if pagination.has_prev else '#' }}">&laquo;</a>
+						</li>
+						{% for n in pagination.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
+							{% if n %}
+								<li class="page-item {% if n == pagination.page %}active{% endif %}"><a class="page-link" href="{{ page_url(n) }}">{{ n }}</a></li>
+							{% else %}
+								<li class="page-item disabled"><span class="page-link">…</span></li>
+							{% endif %}
+						{% endfor %}
+						<li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+							<a class="page-link" href="{{ page_url(pagination.next_num) if pagination.has_next else '#' }}">&raquo;</a>
+						</li>
+					</ul>
+				</nav>
+			</div>
+			{% endif %}
+		</div>
+	</div>
+</div>
+{% endblock %}
+{% block scripts %}{% if has_any_right('update', 'packages') %}{% include "_pkg_bulk_js.html" %}{% endif %}{% endblock %}

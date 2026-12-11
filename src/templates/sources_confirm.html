@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Confirmer la modification") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-10">
+		<div class="card card-warning card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title font-monospace fs-6"><i class="fa-solid fa-file-pen me-2"></i>{{ system.name }} : {{ path }}</h3>
+			</div>
+			<form method="post" action="{{ url_for('system_sources_apply', system_id=system.id) }}">
+				<input type="hidden" name="path" value="{{ path }}">
+				<textarea name="content" hidden>{{ content }}</textarea>
+				<div class="card-body">
+					<pre class="border rounded p-3 mb-3 small bg-body-tertiary" style="max-height: 24rem; overflow: auto;">{% for cls, line in diff %}<span class="{{ cls }}">{{ line }}</span>
+{% endfor %}</pre>
+					<p class="text-secondary small mb-0">
+						{{ _("DUM écrit le fichier puis lance <code>apt-get update</code>. S'il fonctionnait avant et échoue après, l'ancien contenu est remis automatiquement. Une copie de l'ancien contenu est conservée dans DUM pour le restaurer plus tard.") }}
+					</p>
+					{% if busy %}<div class="alert alert-info mt-3 mb-0">{{ _("Une opération est en cours sur ce système : attends sa fin pour appliquer.") }}</div>{% endif %}
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('system_sources', system_id=system.id) }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					{% if not busy %}<button type="submit" class="btn btn-warning ms-auto"><i class="fa-solid fa-play me-1"></i>{{ _("Appliquer") }}</button>{% endif %}
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

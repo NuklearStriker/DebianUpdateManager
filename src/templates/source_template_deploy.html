@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Déployer « {name} »", name=tpl.name) }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+		<div class="card card-success card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-rocket me-1"></i>{{ _("Déployer « {name} » vers <code>{path}</code>", name=tpl.name, path=tpl.path) }}</h3></div>
+			<form method="post" action="{{ url_for('source_template_preview', template_id=tpl.id) }}">
+				<div class="card-body">
+					<div class="d-flex justify-content-between align-items-center mb-2">
+						<label class="form-label mb-0">{{ _("Systèmes cibles") }}</label>
+						<span class="small"><a href="#" id="selAll">{{ _("tous") }}</a> · <a href="#" id="selNone">{{ _("aucun") }}</a></span>
+					</div>
+					<div class="list-group">
+						{% for s in systems %}
+						<label class="list-group-item d-flex flex-wrap align-items-center gap-2">
+							<input class="form-check-input me-2 sys-check" type="checkbox" name="system_id" value="{{ s.id }}" {% if s.id in selected %}checked{% endif %}>
+							<span class="fw-semibold">{{ s.name }}</span>
+							<span class="text-secondary small">{{ s.hostname }}{% if s.port != 22 %}:{{ s.port }}{% endif %}</span>
+							<span class="ms-auto d-flex gap-2 align-items-center">
+								{% if s.os_name %}<span class="text-secondary small">{{ s.os_name }} {{ s.os_version or '' }}</span>{% endif %}
+								{% if s.status == 'online' %}<span class="badge text-bg-success">{{ _("En ligne") }}</span>
+								{% elif s.status == 'offline' %}<span class="badge text-bg-warning">{{ _("Hors ligne") }}</span>
+								{% else %}<span class="badge text-bg-secondary">{{ s.status or _('inconnu') }}</span>{% endif %}
+							</span>
+						</label>
+						{% else %}
+						<div class="list-group-item text-secondary">{{ _("Aucun système enregistré.") }}</div>
+						{% endfor %}
+					</div>
+					<p class="text-secondary small mt-3 mb-0">{{ _("L'étape suivante lit les fichiers actuels de chaque serveur et affiche les différences : rien n'est modifié avant ta confirmation.") }}</p>
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('source_templates') }}" class="btn btn-outline-secondary">{{ _("Annuler") }}</a>
+					<button type="submit" class="btn btn-primary ms-auto"><i class="fa-solid fa-eye me-1"></i>{{ _("Voir l'aperçu") }}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+	function setAll(v) { document.querySelectorAll('.sys-check').forEach(function (c) { c.checked = v; }); }
+	document.getElementById('selAll').addEventListener('click', function (e) { e.preventDefault(); setAll(true); });
+	document.getElementById('selNone').addEventListener('click', function (e) { e.preventDefault(); setAll(false); });
+</script>
+{% endblock %}

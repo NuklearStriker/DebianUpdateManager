@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Aperçu du déploiement") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-10">
+		<div class="card card-warning card-outline mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-rocket me-1"></i>{{ _("Déployer « {name} » vers <code>{path}</code>", name=tpl.name, path=tpl.path) }}</h3></div>
+			<form method="post" action="{{ url_for('source_template_apply', template_id=tpl.id) }}">
+				<div class="card-body">
+					<p class="text-secondary small">{{ _("Aucune modification n'a encore été faite. Décoche les systèmes à ne pas toucher. Chaque déploiement est vérifié par <code>apt-get update</code> et annulé automatiquement si les dépôts cassent.") }}</p>
+					<div class="table-responsive">
+						<table class="table align-middle mb-0">
+							<thead><tr><th style="width:2rem"></th><th>{{ _("Système") }}</th><th>{{ _("Résultat") }}</th></tr></thead>
+							<tbody>
+							{% for r in rows %}
+								<tr class="{% if not r.ok %}table-light text-secondary{% endif %}">
+									<td><input class="form-check-input" type="checkbox" name="system_id" value="{{ r.system.id }}" {% if r.ok %}checked{% else %}disabled{% endif %}></td>
+									<td class="text-nowrap fw-semibold">{{ r.system.name }}</td>
+									<td>
+										<span class="badge text-bg-{{ r.level }} me-1">{% if r.ok %}{{ _("OK") }}{% else %}{{ _("Ignoré") }}{% endif %}</span>{{ r.note }}
+										{% if r.diff %}
+										<details class="mt-2">
+											<summary class="small text-primary" style="cursor:pointer">{{ _("Voir les différences") }}</summary>
+											<pre class="border rounded p-2 mt-1 mb-0 small bg-body-tertiary" style="max-height: 14rem; overflow: auto;">{% for cls, line in r.diff %}<span class="{{ cls }}">{{ line }}</span>
+{% endfor %}</pre>
+										</details>
+										{% endif %}
+									</td>
+								</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<div class="card-footer d-flex justify-content-between">
+					<a href="{{ url_for('source_template_deploy', template_id=tpl.id) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Modifier la sélection") }}</a>
+					{% if rows|selectattr('ok')|list %}<button type="submit" class="btn btn-warning ms-auto"><i class="fa-solid fa-play me-1"></i>{{ _("Déployer") }}</button>{% endif %}
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{% endblock %}

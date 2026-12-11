@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Journal de synchronisation") }}{% endblock %}
+{% block content %}
+{% include "_mirror_tabs.html" %}
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title font-monospace fs-6"><i class="fa-solid fa-file-lines me-2 text-secondary"></i>{{ name }}</h3>
+		<div class="card-tools"><a href="{{ url_for('mirror_dashboard') }}" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>{{ _("Dashboard") }}</a></div>
+	</div>
+	{% if truncated %}<div class="alert alert-secondary rounded-0 mb-0 small py-2">{{ _("Seule la fin du journal est affichée.") }}</div>{% endif %}
+	<div class="card-body p-0"><pre class="mb-0 p-3 small" style="white-space: pre-wrap;">{{ text }}</pre></div>
+</div>
+{% endblock %}

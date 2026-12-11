@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang }}" data-bs-theme="{{ ui_bs_theme }}" data-accent="{{ ui_accent }}">
+	<head>
+		<meta charset="utf-8">
+		<title>{{ _("DebianUpdateManager -") }} {{ code }} {{ title }}</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="robots" content="noindex">
+
+		<link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
+		<link rel="stylesheet" href="{{ url_for('static', filename='font-awesome/7.3.1/css/all.min.css') }}">
+		<link rel="stylesheet" href="{{ url_for('static', filename='dist/css/adminlte.min.css') }}">
+		<style>
+			.error-code { font-size: 5.5rem; font-weight: 700; line-height: 1; letter-spacing: .05em; }
+			.error-box { width: 32rem; max-width: 92vw; }
+		</style>
+	</head>
+
+	{# Page autonome (sans menu) : fonctionne aussi pour un visiteur non connecté.
+	   Variables attendues : code (int), title (str), message (str, facultatif). #}
+	<body class="bg-body-secondary d-flex align-items-center min-vh-100">
+		<div class="error-box mx-auto">
+			<div class="card card-outline card-{{ 'danger' if code >= 500 else 'warning' }}">
+				<div class="card-header text-center">
+					<h1 class="mb-0 fs-3">
+						<i class="fa-solid fa-leaf text-success"></i>
+						<b class="text-danger">Debian</b> Update Manager
+					</h1>
+				</div>
+				<div class="card-body text-center py-4">
+					<i class="fa-solid {{ 'fa-circle-exclamation text-danger' if code >= 500 else 'fa-triangle-exclamation text-warning' }} fa-2x mb-2"></i>
+					<div class="error-code text-secondary">{{ code }}</div>
+					<h2 class="fs-4 mt-2">{{ title }}</h2>
+					{% if message %}<p class="text-secondary mb-0">{{ message }}</p>{% endif %}
+				</div>
+				<div class="card-footer d-flex justify-content-center gap-2">
+					<a href="javascript:history.back()" class="btn btn-outline-secondary btn-sm">
+						<i class="fa-solid fa-arrow-left me-1"></i>{{ _("Page précédente") }}
+					</a>
+					{% if current_user.is_authenticated %}
+					<a href="{{ url_for('index') }}" class="btn btn-primary btn-sm">
+						<i class="fa-solid fa-gauge me-1"></i>{{ _("Retour au tableau de bord") }}
+					</a>
+					{% else %}
+					<a href="{{ url_for('login') }}" class="btn btn-primary btn-sm">
+						<i class="fa-solid fa-right-to-bracket me-1"></i>{{ _("Se connecter") }}
+					</a>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+	</body>
+</html>

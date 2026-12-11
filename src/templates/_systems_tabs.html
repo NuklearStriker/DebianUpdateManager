@@ -1,0 +1,34 @@
+<ul class="nav nav-tabs mb-3">
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'system_detail' %}active{% endif %}" href="{{ url_for('system_detail', system_id=system.id) }}">
+			<i class="fa-solid fa-gauge-high me-1"></i>{{ _("Détails") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'system_packages' %}active{% endif %}" href="{{ url_for('system_packages', system_id=system.id) }}">
+			<i class="fa-solid fa-layer-group me-1"></i>{{ _("Paquets") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'system_unused' %}active{% endif %}" href="{{ url_for('system_unused', system_id=system.id) }}">
+			<i class="fa-solid fa-broom me-1"></i>{{ _("Paquets inutilisés") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint in ('system_services',) %}active{% endif %}" href="{{ url_for('system_services', system_id=system.id) }}">
+			<i class="fa-solid fa-gears me-1"></i>{{ _("Services") }}
+		</a>
+	</li>
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'system_cves' %}active{% endif %}" href="{{ url_for('system_cves', system_id=system.id) }}">
+			<i class="fa-solid fa-bug me-1"></i>{{ _("Vulnérabilités") }}
+		</a>
+	</li>
+	{% if has_right('sources') %}
+	<li class="nav-item">
+		<a class="nav-link {% if request.endpoint == 'system_sources' %}active{% endif %}" href="{{ url_for('system_sources', system_id=system.id) }}">
+			<i class="fa-solid fa-list me-1"></i>{{ _("Sources.list") }}
+		</a>
+	</li>
+	{% endif %}
+</ul>

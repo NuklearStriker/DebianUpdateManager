@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Updates") }}{% endblock %}
+
+{% macro status_badge(j) -%}
+	{% if j.status == 'pending' %}<span class="badge text-bg-secondary">{{ _("En attente") }}</span>
+	{% elif j.status == 'running' %}<span class="badge text-bg-primary"><span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>{{ _("En cours") }}</span>
+	{% elif j.status == 'done' %}<span class="badge text-bg-success">{{ _("Terminée") }}</span>
+	{% else %}<span class="badge text-bg-danger">{{ _("Échec") }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro page_url(n) -%}{{ url_for('updates', page=n, batch=batch or None) }}{%- endmacro %}
+
+{% block content %}
+<div class="row">
+	<div class="col-12">
+		<div class="card card-primary card-outline mb-4">
+			<div class="card-header">
+				<h3 class="card-title">{{ _("Mises à jour") }} {% if batch %}<span class="text-secondary fs-6">{{ _("(une même demande)") }}</span>{% endif %}</h3>
+				<div class="card-tools">
+					{% if batch %}<a href="{{ url_for('updates') }}" class="btn btn-outline-secondary btn-sm">{{ _("Toutes les mises à jour") }}</a>{% endif %}
+				</div>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive">
+					<table class="table table-striped table-hover align-middle mb-0">
+						<thead><tr><th>#</th><th>{{ _("Système") }}</th><th>{{ _("Opération") }}</th><th>{{ _("État") }}</th><th>{{ _("Demandée") }}</th><th>{{ _("Durée") }}</th><th>{{ _("Par") }}</th></tr></thead>
+						<tbody>
+							{% for j in pagination.items %}
+							<tr>
+								<td><a href="{{ url_for('update_job', job_id=j.id) }}">{{ j.id }}</a></td>
+								<td class="text-nowrap">{{ j.system.name }}</td>
+								<td class="text-nowrap">{{ j.label }}</td>
+								<td class="text-nowrap">{{ status_badge(j) }}</td>
+								<td class="text-nowrap">{{ j.created_at.strftime(_('%d/%m/%Y %H:%M')) }}</td>
+								<td class="text-nowrap">{% if j.started_at and j.finished_at %}{{ ((j.finished_at - j.started_at).total_seconds() // 1)|int }} s{% else %}—{% endif %}</td>
+								<td class="text-secondary">{{ j.requested_by or '—' }}</td>
+							</tr>
+							{% else %}
+							<tr><td colspan="7" class="text-center text-secondary py-4">{{ _("Aucune mise à jour pour l'instant.") }}</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+			{% if pagination.pages > 1 %}
+			<div class="card-footer">
+				<ul class="pagination pagination-sm mb-0 justify-content-end">
+					{% for n in pagination.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
+						{% if n %}<li class="page-item {% if n == pagination.page %}active{% endif %}"><a class="page-link" href="{{ page_url(n) }}">{{ n }}</a></li>
+						{% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+					{% endfor %}
+				</ul>
+			</div>
+			{% endif %}
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if active %}
+<script>
+	// Des mises à jour sont en cours : on recharge la liste toutes les 4 s tant qu'il en reste.
+	setTimeout(function () { location.reload(); }, 4000);
+</script>
+{% endif %}
+{% endblock %}

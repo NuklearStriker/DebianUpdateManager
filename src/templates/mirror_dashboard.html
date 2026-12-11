@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}{{ _("APT-Mirror") }}{% endblock %}
+{% block content %}
+{% include "_mirror_tabs.html" %}
+
+{% if init_error %}
+<div class="alert alert-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Dossier d'échange avec le miroir inaccessible : {error}", error=init_error) }}</div>
+{% endif %}
+
+{% if not state.known %}
+<div class="alert alert-info">
+	<i class="fa-solid fa-hourglass-half me-1"></i>{{ _("Le conteneur apt-mirror n'a pas encore donné signe de vie.") }}
+	<div class="small mt-1">{{ _("Vérifiez qu'il est déclaré dans le docker-compose et démarré (docker compose up -d --build), puis rechargez cette page. Vos réglages et le mirror.list sont déjà prêts : il les lira à son démarrage.") }}</div>
+</div>
+{% elif not state.alive %}
+<div class="alert alert-danger">
+	<i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Le conteneur apt-mirror ne répond plus (dernier signe de vie il y a {n} s).", n=state.age) }}
+	<div class="small mt-1">{{ _("Les informations ci-dessous datent de ce moment. Consultez « docker logs apt-mirror ».") }}</div>
+</div>
+{% elif not state.nginx %}
+<div class="alert alert-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Le serveur web Nginx du miroir ne répond pas : les serveurs ne peuvent pas télécharger depuis le miroir.") }}</div>
+{% endif %}
+{% if state.known and state.last and state.last.status == 'error' %}
+<div class="alert alert-danger" id="last-error">
+	<i class="fa-solid fa-circle-xmark me-1"></i>{{ _("La dernière synchronisation (du {date}) a échoué.", date=state.last.started|mirror_dt) }}
+	{% if state.last.message %}<div class="small mt-1">{{ state.last.message }}</div>{% endif %}
+	{% if state.last.log %}<a href="{{ url_for('mirror_log', name=state.last.log) }}" class="small">{{ _("Voir le journal") }}</a>{% endif %}
+</div>
+{% endif %}
+{% if state.known and not settings.public_url %}
+<div class="alert alert-secondary small py-2"><i class="fa-solid fa-circle-info me-1"></i>{{ _("L'adresse publiée du miroir n'est pas renseignée : elle sert à générer les sources.list des clients.") }}
+	{% if current_user.is_admin %}<a href="{{ url_for('mirror_config') }}#publish">{{ _("La renseigner") }}</a>{% endif %}</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+	<div class="col-md-6 col-xl-3">
+		<div class="card h-100"><div class="card-body">
+			<div class="text-secondary small">{{ _("État") }}</div>
+			<div class="fs-5 mt-1" id="state-badge">
+				{% if not state.known %}<span class="badge text-bg-secondary">{{ _("Inconnu") }}</span>
+				{% elif not state.alive %}<span class="badge text-bg-danger">{{ _("Injoignable") }}</span>
+				{% elif state.running %}<span class="badge text-bg-primary"><span class="spinner-border spinner-border-sm me-1"></span>{% if state.run and state.run.cancelling %}{{ _("Annulation…") }}{% else %}{{ _("Synchronisation en cours") }}{% endif %}</span>
+				{% elif state.last and state.last.status == 'error' %}<span class="badge text-bg-danger">{{ _("En erreur") }}</span>
+				{% elif state.last_ok %}<span class="badge text-bg-success">{{ _("À jour") }}</span>
+				{% else %}<span class="badge text-bg-warning">{{ _("Jamais synchronisé") }}</span>{% endif %}
+			</div>
+			<div class="small text-secondary mt-2">Nginx : {% if state.nginx %}<span class="text-success">{{ _("actif") }}</span>{% else %}<span class="text-danger">{{ _("arrêté") }}</span>{% endif %}</div>
+		</div></div>
+	</div>
+	<div class="col-md-6 col-xl-3">
+		<div class="card h-100"><div class="card-body">
+			<div class="text-secondary small">{{ _("Dernière synchronisation réussie") }}</div>
+			<div class="fs-5 mt-1">{{ state.last_ok|mirror_dt }}</div>
+			<div class="small text-secondary mt-2">{{ _("Prochaine :") }} {% if state.next_run %}{{ state.next_run|mirror_dt }}{% else %}{{ _("aucune (planification désactivée)") }}{% endif %}</div>
+		</div></div>
+	</div>
+	<div class="col-md-6 col-xl-3">
+		<div class="card h-100"><div class="card-body">
+			<div class="text-secondary small">{{ _("Contenu du miroir") }}</div>
+			{% if state.deb_count is defined %}
+			<div class="fs-5 mt-1">{{ _("{n} paquets", n=state.deb_count) }}</div>
+			<div class="small text-secondary mt-2">{{ state.deb_size|mirror_size }} {{ _("de paquets .deb") }}{% if state.scanning %} · {{ _("analyse en cours…") }}{% endif %}</div>
+			{% else %}
+			<div class="fs-5 mt-1">—</div>
+			<div class="small text-secondary mt-2">{% if state.scanning %}{{ _("analyse en cours…") }}{% else %}{{ _("pas encore de contenu") }}{% endif %}</div>
+			{% endif %}
+		</div></div>
+	</div>
+	<div class="col-md-6 col-xl-3">
+		<div class="card h-100"><div class="card-body">
+			<div class="text-secondary small">{{ _("Espace disque du miroir") }}</div>
+			{% if state.disk %}
+			<div class="fs-5 mt-1">{{ state.disk.free|mirror_size }} {{ _("libres") }}</div>
+			<div class="progress mt-2" style="height: .6rem;"><div class="progress-bar {% if disk_pct >= 90 %}bg-danger{% elif disk_pct >= 75 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ disk_pct }}%"></div></div>
+			<div class="small text-secondary mt-1">{{ _("{used} utilisés sur {total} ({pct} %)", used=state.disk.used|mirror_size, total=state.disk.total|mirror_size, pct=disk_pct) }}</div>
+			{% else %}<div class="fs-5 mt-1">—</div>{% endif %}
+		</div></div>
+	</div>
+</div>
+
+<div class="card card-primary card-outline mb-3" id="progress-card" {% if not state.running %}style="display:none"{% endif %}>
+	<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-cloud-arrow-down me-1 text-secondary"></i>{{ _("Progression") }}</h3></div>
+	<div class="card-body">
+		<div class="row text-center g-2">
+			<div class="col-6 col-md-3"><div class="fs-4" id="pg-done">{{ state.progress.downloaded_files if state.progress else 0 }}</div><div class="small text-secondary">{{ _("fichiers téléchargés") }}</div></div>
+			<div class="col-6 col-md-3"><div class="fs-4" id="pg-done-size">{{ (state.progress.downloaded_size if state.progress else 0)|mirror_size }}</div><div class="small text-secondary">{{ _("téléchargés") }}</div></div>
+			<div class="col-6 col-md-3"><div class="fs-4" id="pg-queue">{{ state.progress.queue_files if state.progress else 0 }}</div><div class="small text-secondary">{{ _("en attente") }}</div></div>
+			<div class="col-6 col-md-3"><div class="fs-4 text-danger" id="pg-err">{{ state.progress.error_files if state.progress else 0 }}</div><div class="small text-secondary">{{ _("en erreur") }}</div></div>
+		</div>
+	</div>
+</div>
+
+<div class="mb-3 d-flex flex-wrap gap-2">
+	{% if can_manage %}
+	<form method="post" action="{{ url_for('mirror_sync') }}" class="d-inline" id="sync-form">
+		<button class="btn btn-primary" id="sync-btn" {% if not state.alive or state.running %}disabled{% endif %}><i class="fa-solid fa-arrows-rotate me-1"></i>{{ _("Synchroniser maintenant") }}</button>
+	</form>
+	<form method="post" action="{{ url_for('mirror_cancel') }}" class="d-inline" id="cancel-form" {% if not state.running %}style="display:none"{% endif %}>
+		<button class="btn btn-outline-danger"><i class="fa-solid fa-stop me-1"></i>{{ _("Annuler") }}</button>
+	</form>
+	{% else %}
+	<span class="text-secondary small align-self-center"><i class="fa-solid fa-lock me-1"></i>{{ _("Lecture seule : le droit « Gérer le miroir APT » est nécessaire pour lancer une synchronisation.") }}</span>
+	{% endif %}
+	{% if settings.public_url %}<a href="{{ settings.public_url }}" class="btn btn-outline-secondary ms-auto" target="_blank" rel="noopener"><i class="fa-solid fa-up-right-from-square me-1"></i>{{ _("Ouvrir le miroir") }}</a>{% endif %}
+</div>
+
+<div class="row g-3">
+	<div class="col-xl-6">
+		<div class="card card-primary card-outline mb-3">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-code-branch me-1 text-secondary"></i>{{ _("Distributions miroitées") }}</h3></div>
+			<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+				<thead><tr><th>{{ _("Dépôt") }}</th><th>{{ _("Suite") }}</th><th>{{ _("Version") }}</th><th>{{ _("Publication amont") }}</th></tr></thead>
+				<tbody>
+				{% for s in state.suites or [] %}
+				<tr><td class="font-monospace small">{{ s.repo }}</td><td>{{ s.suite }}{% if s.codename and s.codename != s.suite %} <span class="text-secondary small">({{ s.codename }})</span>{% endif %}</td><td>{{ s.version or '—' }}</td><td class="small">{{ s.date or '—' }}</td></tr>
+				{% else %}
+				<tr><td colspan="4" class="text-center text-secondary py-3">{{ _("Aucune distribution téléchargée pour le moment.") }}</td></tr>
+				{% endfor %}
+				</tbody>
+			</table></div>
+		</div>
+	</div>
+	<div class="col-xl-6">
+		<div class="card card-primary card-outline mb-3">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-clock-rotate-left me-1 text-secondary"></i>{{ _("Dernières synchronisations") }}</h3></div>
+			<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+				<thead><tr><th>{{ _("Début") }}</th><th>{{ _("Durée") }}</th><th>{{ _("Déclenchement") }}</th><th>{{ _("Résultat") }}</th><th class="text-end">{{ _("Reçu") }}</th><th></th></tr></thead>
+				<tbody>
+				{% for h in history %}
+				<tr>
+					<td class="small">{{ h.started|mirror_dt }}</td>
+					<td class="small">{{ h.duration|mirror_dur }}</td>
+					<td class="small">{{ _("planifiée") if h.trigger == 'planifiée' else _("manuel") }}{% if h.by %} <span class="text-secondary">({{ h.by }})</span>{% endif %}</td>
+					<td>{% if h.status == 'ok' %}<span class="badge text-bg-success">OK</span>{% elif h.status == 'cancelled' %}<span class="badge text-bg-secondary">{{ _("Annulée") }}</span>{% else %}<span class="badge text-bg-danger">{{ _("Échec") }}</span>{% endif %}</td>
+					<td class="small text-end">{% if h.downloaded_size is defined %}{{ h.downloaded_size|mirror_size }}{% else %}—{% endif %}</td>
+					<td class="text-end">{% if h.log %}<a href="{{ url_for('mirror_log', name=h.log) }}" class="small"><i class="fa-solid fa-file-lines"></i></a>{% endif %}</td>
+				</tr>
+				{% else %}
+				<tr><td colspan="6" class="text-center text-secondary py-3">{{ _("Aucune synchronisation pour le moment.") }}</td></tr>
+				{% endfor %}
+				</tbody>
+			</table></div>
+		</div>
+	</div>
+</div>
+
+<div class="card card-primary card-outline mb-4">
+	<div class="card-header">
+		<h3 class="card-title"><i class="fa-solid fa-terminal me-1 text-secondary"></i>{{ _("Journal") }} <span class="text-secondary small font-monospace" id="log-name">{{ log_name or '' }}</span></h3>
+		{% if log_name %}<div class="card-tools"><a href="{{ url_for('mirror_log', name=log_name) }}" class="btn btn-outline-secondary btn-sm" id="log-full">{{ _("Journal complet") }}</a></div>{% endif %}
+	</div>
+	<div class="card-body p-0"><pre class="mb-0 p-3 small" id="log-pre" style="max-height: 22rem; overflow: auto; white-space: pre-wrap;">{{ log_text if log_text else _("Aucun journal pour le moment.") }}</pre></div>
+</div>
+
+<script>
+(function () {
+	var running = {{ 'true' if state.running else 'false' }};
+	var pre = document.getElementById('log-pre');
+	function fmt(n) { var u = ['o', 'Ko', 'Mo', 'Go', 'To'], i = 0; n = Number(n) || 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; }
+	function tick() {
+		fetch('{{ url_for("mirror_status") }}', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (s) {
+			if (!!s.running !== running) { window.location.reload(); return; }
+			if (s.running) {
+				var p = s.progress || {};
+				document.getElementById('pg-done').textContent = p.downloaded_files || 0;
+				document.getElementById('pg-done-size').textContent = fmt(p.downloaded_size);
+				document.getElementById('pg-queue').textContent = p.queue_files || 0;
+				document.getElementById('pg-err').textContent = p.error_files || 0;
+				if (s.log && pre) { var atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20; pre.textContent = s.log; if (atEnd) { pre.scrollTop = pre.scrollHeight; } }
+			}
+		}).catch(function () {});
+	}
+	if (pre) { pre.scrollTop = pre.scrollHeight; }
+	setInterval(tick, running ? 4000 : 15000);
+})();
+</script>
+{% endblock %}
