@@ -123,3 +123,65 @@ def simulate_autoremove(hostname, port, ssh_user, private_key, fingerprint):
     if res["code"] != 0 and not res["error"]:
         res["error"] = tr("apt-get a refusé l'opération (code {code}).", code=res["code"])
     return res
+
+
+_DIST_SCRIPT = r"""
+export LC_ALL=C
+CODE=0
+OUT=$(apt-get -s dist-upgrade </dev/null 2>&1) || CODE=$?
+printf 'CODE\t%s\n' "$CODE"
+printf '%s\n' "$OUT" | sed 's/^/SIM\t/'
+"""
+
+_SUMMARY_RE = re.compile(r"^(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded")
+
+
+def parse_dist_upgrade(out):
+    """Retourne {"upgrades": [{name, old, new}], "installs": [{name, new}], "removes": [noms], "kept_back": [noms],
+    "summary": {upgraded, installed, removed, held} | None, "code", "error"}."""
+    base = parse(out)
+    res = {"upgrades": [i for i in base["installs"] if i["old"]],
+           "installs": [i for i in base["installs"] if not i["old"]],
+           "removes": base["removes"], "kept_back": [], "summary": None, "code": base["code"], "error": base["error"]}
+    in_kept = False
+    for line in out.splitlines():
+        if not line.startswith("SIM\t"):
+            continue
+        text = line[4:]
+        if text.startswith("The following packages have been kept back"):
+            in_kept = True
+            continue
+        if in_kept:
+            if text.startswith("  "):
+                res["kept_back"] += text.split()
+                continue
+            in_kept = False
+        m = _SUMMARY_RE.match(text)
+        if m:
+            res["summary"] = dict(zip(("upgraded", "installed", "removed", "held"), (int(x) for x in m.groups())))
+    return res
+
+
+def simulate_dist_upgrade(hostname, port, ssh_user, private_key, fingerprint):
+    """Aperçu de `apt-get dist-upgrade` (simulation, rien n'est modifié) : {"status", "error", "upgrades", "installs",
+    "removes", "kept_back", "blocked", ...}."""
+    try:
+        client, _ = connect(hostname, port, ssh_user, private_key=private_key, expected_fingerprint=fingerprint)
+    except OnboardError as exc:
+        return {"status": "offline" if exc.kind == "offline" else "error", "error": str(exc)}
+    except Exception as exc:
+        return {"status": "offline", "error": tr("Connexion impossible : {exc}", exc=exc)}
+    try:
+        _, out, _ = _run(client, _DIST_SCRIPT, timeout=90)
+    except (socket.timeout, TimeoutError, paramiko.SSHException, OSError) as exc:
+        return {"status": "offline", "error": tr("Simulation impossible : {exc}", exc=exc)}
+    finally:
+        client.close()
+    if "\nCODE\t" not in "\n" + out:
+        return {"status": "error", "error": tr("Réponse inattendue du serveur pendant la simulation.")}
+    res = parse_dist_upgrade(out)
+    res["status"] = "ok"
+    res["blocked"] = [n for n in res["removes"] if n.split(":")[0] in PROTECTED]
+    if res["code"] != 0 and not res["error"]:
+        res["error"] = tr("apt-get a refusé l'opération (code {code}).", code=res["code"])
+    return res

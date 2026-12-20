@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Mise à niveau complète") }}{% endblock %}
+
+{% block content %}
+{% include "_packages_tabs.html" %}
+<div class="alert alert-info small">
+	<i class="fa-solid fa-circle-info me-1"></i>{{ _("<code>apt dist-upgrade</code> met à jour tous les paquets comme « Tout mettre à jour », mais peut aussi <strong>installer de nouvelles dépendances</strong> et <strong>supprimer des paquets</strong> devenus incompatibles (nouveau noyau, changement de dépendances…). Un aperçu est toujours affiché avant l'exécution ; il ne change pas la version de Debian (pour cela, modifier d'abord les sources apt).") }}
+</div>
+<div class="card card-outline card-secondary mb-4">
+	<form method="post" action="{{ url_for('dist_upgrade_preview') }}" id="du-form">
+		<div class="card-header">
+			<h3 class="card-title"><i class="fa-solid fa-arrow-up-right-dots me-1"></i>{{ _("Mise à niveau complète (apt dist-upgrade)") }}</h3>
+			{% if has_right('packages') %}
+			<div class="card-tools">
+				<button type="submit" class="btn btn-sm btn-primary" id="du-go" disabled><i class="fa-solid fa-magnifying-glass me-1"></i>{{ _("Aperçu de la sélection…") }}</button>
+			</div>
+			{% endif %}
+		</div>
+		<div class="card-body p-0">
+			<div class="table-responsive">
+				<table class="table table-striped align-middle mb-0">
+					<thead>
+						<tr>
+							<th>{{ _("Système") }}</th><th>{{ _("État") }}</th><th class="text-center">{{ _("Mises à jour") }}</th><th class="text-center">{{ _("Sécurité") }}</th><th>{{ _("Dernier contrôle") }}</th>
+							{% if has_right('packages') %}<th style="width:2rem"><input class="form-check-input" type="checkbox" id="du-all" title="{{ _("Tout cocher") }}"></th>{% endif %}
+						</tr>
+					</thead>
+					<tbody>
+					{% for r in rows %}
+						<tr>
+							<td class="text-nowrap fw-semibold"><a href="{{ url_for('system_detail', system_id=r.system.id) }}">{{ r.system.name }}</a></td>
+							<td><span class="badge text-bg-{{ 'success' if r.online else 'secondary' }}">{{ r.system.status }}</span></td>
+							<td class="text-center"><span class="badge text-bg-{{ 'warning' if r.system.pending_updates else 'success' }}">{{ r.system.pending_updates or 0 }}</span></td>
+							<td class="text-center"><span class="badge text-bg-{{ 'danger' if r.system.security_updates else 'success' }}">{{ r.system.security_updates or 0 }}</span></td>
+							<td class="small text-secondary text-nowrap">{{ r.system.last_check.strftime(_('%d/%m/%Y %H:%M')) if r.system.last_check else '—' }}</td>
+							{% if has_right('packages') %}
+							<td><input class="form-check-input du-row" type="checkbox" name="system_id" value="{{ r.system.id }}" {% if not r.online %}disabled{% endif %}></td>
+							{% endif %}
+						</tr>
+					{% else %}
+						<tr><td colspan="6" class="text-center text-secondary py-4">{{ _("Aucun système.") }}</td></tr>
+					{% endfor %}
+					</tbody>
+				</table>
+			</div>
+		</div>
+		<div class="card-footer small text-secondary">{{ _("Seuls les systèmes en ligne peuvent être sélectionnés. L'aperçu est une simulation faite à l'instant sur chaque serveur : rien n'est modifié tant que tu ne confirmes pas.") }}</div>
+	</form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+	var all = document.getElementById('du-all'), go = document.getElementById('du-go');
+	var rows = Array.prototype.slice.call(document.querySelectorAll('.du-row:not(:disabled)'));
+	if (!go) return;
+	function refresh() {
+		var n = rows.filter(function (c) { return c.checked; }).length;
+		go.disabled = n === 0;
+		if (all) { all.checked = n > 0 && n === rows.length; all.indeterminate = n > 0 && n < rows.length; }
+	}
+	if (all) all.addEventListener('change', function () { rows.forEach(function (c) { c.checked = all.checked; }); refresh(); });
+	rows.forEach(function (c) { c.addEventListener('change', refresh); });
+	refresh();
+})();
+</script>
+{% endblock %}

@@ -41,6 +41,7 @@
 				<li><button type="submit" form="checkForm" class="dropdown-item"><i class="fa-solid fa-magnifying-glass fa-fw me-2 text-secondary"></i>{{ _("Vérifier les mises à jour") }}</button></li>
 				{% endif %}
 				{% if stats.upgradable and has_right('update') %}<li><a href="{{ url_for('update_new', scope='system', system_id=system.id, next=request.full_path) }}" class="dropdown-item"><i class="fa-solid fa-cloud-arrow-down fa-fw me-2 text-secondary"></i>{{ _("Tout mettre à jour") }}</a></li>{% endif %}
+				{% if has_right('packages') and system.status == 'online' %}<li><a href="{{ url_for('dist_upgrade_preview', system_id=system.id) }}" class="dropdown-item"><i class="fa-solid fa-arrow-up-right-dots fa-fw me-2 text-secondary"></i>{{ _("Mise à niveau complète (dist-upgrade)…") }}</a></li>{% endif %}
 				{% if current_user.is_admin %}<li><a href="{{ url_for('system_rights', system_id=system.id, next=request.path) }}" class="dropdown-item"><i class="fa-solid fa-key fa-fw me-2 text-secondary"></i>{{ _("Mettre à jour les droits") }}</a></li>{% endif %}
 				{% if has_right('reboot') %}
 				<li><hr class="dropdown-divider"></li>

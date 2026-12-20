@@ -13,6 +13,7 @@ Stack : Flask, SQLAlchemy/SQLite, Flask-Login, gunicorn, AdminLTE 4 / Bootstrap 
 - **Mises à jour** : par système, par paquet ou en masse, avec confirmation, suivi en direct et journal.
 - **Gestion de paquets** : installation / suppression sur plusieurs systèmes.
 - **Autoremove** : détection des paquets inutilisés et exécution de `apt autoremove`.
+- **Mise à niveau complète** : `apt dist-upgrade` sur une sélection de systèmes, avec aperçu par simulation (paquets mis à jour, nouveaux, supprimés, retenus) ; les systèmes dont des paquets seraient supprimés doivent être cochés explicitement.
 - **Services** (onglet d'un système) : liste des services systemd avec leur état, recherche et filtre (actifs / inactifs / en échec), `status`, démarrer, arrêter, redémarrer, recharger (`reload`).
 - **Redémarrage** des serveurs depuis l'interface.
 - **Sources APT** : édition des fichiers de `/etc/apt/sources.list.d/` et modèles de sources déployables sur plusieurs systèmes.
@@ -271,7 +272,7 @@ sont des **droits** que l'administrateur coche sur la fiche de l'utilisateur (Ad
 | Droit | Ce qu'il permet |
 |---|---|
 | Mettre à jour les systèmes | lancer un `apt upgrade` (un système, une sélection ou un paquet) |
-| Installer / supprimer des paquets | installer, supprimer, `autoremove` |
+| Installer / supprimer des paquets | installer, supprimer, `autoremove`, `dist-upgrade` |
 | Modifier les sources apt | éditer le `sources.list` d'un système, restaurer une version précédente, gérer et déployer les templates |
 | Redémarrer les systèmes | redémarrage depuis DUM |
 | Gérer les services | démarrer, arrêter, redémarrer, recharger un service systemd ; lire son état détaillé |

@@ -13,6 +13,8 @@ run_update() ne touche PAS à la base : il se connecte, lance apt-get, renvoie l
 Trois façons de l'utiliser (paramètre kind) :
   - "system"  : apt-get upgrade : tous les paquets installés passent à leur dernière version, sans en installer
                 de nouveaux ni en retirer (pas de changement de version de la distribution) ;
+  - "dist-upgrade" : apt-get dist-upgrade : comme « upgrade », mais apt peut aussi installer de nouvelles dépendances et
+                retirer des paquets devenus incompatibles (même garde-fou : jamais sudo, ssh, apt, dpkg) ;
   - "install" / "remove" / "purge" : apt-get install | remove | purge <paquet> (avec garde-fou : jamais sudo, ssh, apt, dpkg) ;
   - "autoremove" : apt-get autoremove (supprime les paquets installés automatiquement et devenus inutiles ; même garde-fou) ;
   - "package" : apt-get install --only-upgrade <paquet>  -> met à jour UN paquet déjà installé,
@@ -91,6 +93,9 @@ def build_script(kind, package=None):
         guard = _GUARD.replace("__ACTION__", action)
     elif kind == "system":
         label, action = "apt-get upgrade", "upgrade"
+    elif kind == "dist-upgrade":
+        label, action = "apt-get dist-upgrade", "dist-upgrade"
+        guard = _GUARD.replace("__ACTION__", action)
     elif kind == "package":
         names = (package or "").split()          # un ou plusieurs paquets, séparés par des espaces
         if not names or len(names) > MAX_PACKAGES or any(not PACKAGE_RE.match(n) for n in names):

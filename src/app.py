@@ -17,7 +17,7 @@ from ssh_onboard import onboard, cleanup, grant_sources, create_source_file, Onb
 from ssh_check import run_check
 from ssh_update import PACKAGE_ACTIONS, PACKAGE_RE
 from ssh_sources import NEW_NAME_RE, SOURCE_PATH_RE, list_sources, normalize
-from ssh_packages import simulate, simulate_autoremove
+from ssh_packages import simulate, simulate_autoremove, simulate_dist_upgrade
 import settings as cfg
 import logsetup
 from logsetup import audit
@@ -158,7 +158,7 @@ def ensure_schema():
 # « Vérifier maintenant », droits sudo des systèmes, clé NVD / base CVE, configuration générale d'APT-Mirror.
 PERMISSIONS = (
     ("update", N_("Mettre à jour les systèmes"), N_("Lancer des mises à jour apt : un système, une sélection ou un paquet.")),
-    ("packages", N_("Installer / supprimer des paquets"), N_("Installer ou supprimer des paquets, et retirer les paquets inutiles (autoremove).")),
+    ("packages", N_("Installer / supprimer des paquets"), N_("Installer ou supprimer des paquets, retirer les paquets inutiles (autoremove) et lancer une mise à niveau complète (dist-upgrade).")),
     ("sources", N_("Modifier les sources apt"), N_("Éditer le sources.list d'un système, restaurer une version précédente, gérer et déployer les templates de sources.")),
     ("reboot", N_("Redémarrer les systèmes"), N_("Redémarrer un ou plusieurs systèmes depuis DUM.")),
     ("services", N_("Gérer les services"), N_("Démarrer, arrêter, redémarrer ou recharger des services systemd, et lire leur état détaillé.")),
@@ -294,7 +294,7 @@ class UpdateJob(db.Model):
     """Mise à jour demandée depuis le site, exécutée par le worker (une ligne = un système)."""
     id = db.Column(db.Integer, primary_key=True)
     system_id = db.Column(db.Integer, db.ForeignKey("system.id"), nullable=False, index=True)
-    kind = db.Column(db.String(16), nullable=False)             # "system" (upgrade) | "package" | "sources"
+    kind = db.Column(db.String(16), nullable=False)             # "system" (upgrade) | "dist-upgrade" | "package" | "sources" | …
     package = db.Column(db.String(128))                         # paquet (kind "package") ou chemin du fichier (kind "sources")
     payload = db.Column(db.Text)                                # kind "sources" : nouveau contenu du fichier
     previous = db.Column(db.Text)                               # kind "sources" : contenu avant modification ; kind "reboot" : boot_id d'avant l'ordre (reprise si le worker est arrêté par le redémarrage)
@@ -324,6 +324,8 @@ class UpdateJob(db.Model):
             return tr("Redémarrage du serveur")
         if self.kind == "autoremove":
             return tr("Nettoyage (apt autoremove)")
+        if self.kind == "dist-upgrade":
+            return tr("Mise à niveau complète (apt dist-upgrade)")
         if self.kind == "package" and len((self.package or "").split()) > 1:
             names = self.package.split()
             return tr("Mise à jour de {names}", names=(", ".join(names) if len(names) <= 3 else tr("{n} paquets", n=len(names))))
@@ -2160,6 +2162,110 @@ def autoremove_apply():
     db.session.commit()
     audit_jobs(jobs)
     flash(tr("{n} nettoyage(s) planifié(s) : le worker les exécute, le journal se met à jour en direct.", n=len(jobs)))
+    if len(jobs) == 1:
+        return redirect(url_for("update_job", job_id=jobs[0].id))
+    return redirect(url_for("updates", batch=batch))
+
+def _simulate_many(systems, func):
+    """Lance func(hostname, port, user, clé, empreinte) (simulation en lecture seule) sur plusieurs systèmes en parallèle.
+    Retourne {system_id: résultat}."""
+    results, futures = {}, {}
+    pool = ThreadPoolExecutor(max_workers=8)
+    for s in systems:
+        key = _system_key(s)
+        if key is None:
+            results[s.id] = {"status": "error", "error": tr("Clé SSH illisible : DUM_FERNET_KEY a-t-elle changé ?")}
+        else:
+            futures[pool.submit(func, s.hostname, s.port, s.ssh_user, key, s.host_key_fingerprint)] = s.id
+    try:
+        for fut in as_completed(futures, timeout=60):
+            try:
+                results[futures[fut]] = fut.result()
+            except Exception:
+                elog.exception("Simulation en erreur")
+                results[futures[fut]] = {"status": "error", "error": tr("Erreur inattendue (voir les logs).")}
+    except Exception:
+        pass
+    pool.shutdown(wait=False)
+    for sid in futures.values():
+        results.setdefault(sid, {"status": "offline", "error": tr("Délai dépassé.")})
+    return results
+
+@app.route("/packages/dist-upgrade")
+@login_required
+def dist_upgrade():
+    """Mise à niveau complète (apt dist-upgrade) : un système par ligne, à choisir avant l'aperçu."""
+    rows = [{"system": s, "online": s.status == "online"} for s in System.query.order_by(System.name).all()]
+    breadcrumbs = [(tr("Packages"), url_for("packages_grouped")), (tr("Mise à niveau complète"), None)]
+    return render_template("dist_upgrade.html", rows=rows, breadcrumbs=breadcrumbs)
+
+@app.route("/packages/dist-upgrade/preview", methods=["GET", "POST"])
+@login_required
+def dist_upgrade_preview():
+    if not current_user.has_right("packages"):
+        flash(tr("Droit insuffisant : « {right} ».", right=tr(PERM_LABELS["packages"])))
+        return redirect(url_for("index"))
+    src = request.form if request.method == "POST" else request.args
+    ids = src.getlist("system_id", type=int)
+    systems = System.query.filter(System.id.in_(ids)).order_by(System.name).all() if ids else []
+    if not systems:
+        flash(tr("Choisir au moins un système."))
+        return redirect(url_for("dist_upgrade"))
+    results = _simulate_many(systems, simulate_dist_upgrade)
+    rows = []
+    for s in systems:
+        res = results[s.id]
+        ok_res = res.get("status") == "ok"
+        upgrades, installs = (res.get("upgrades", []), res.get("installs", [])) if ok_res else ([], [])
+        removes, kept = (sorted(res.get("removes", [])), res.get("kept_back", [])) if ok_res else ([], [])
+        checked = False
+        if s.active_job:
+            ok, level, note = False, "secondary", tr("Une opération est déjà en cours sur ce système.")
+        elif not ok_res:
+            ok, level, note = False, "danger", res.get("error") or tr("Simulation impossible.")
+        elif res.get("blocked"):
+            ok, level, note = False, "danger", tr("Refusé : retirerait {names} (indispensable à DUM ou au serveur).", names=", ".join(res["blocked"]))
+        elif res.get("error"):
+            ok, level, note = False, "danger", res["error"]
+        elif not (upgrades or installs or removes):
+            ok, level, note = False, "secondary", tr("Rien à faire : le système est à jour.")
+        elif removes:
+            ok, level, checked = True, "warning", False          # suppression de paquets : à cocher explicitement
+            note = tr("{up} mise(s) à jour, {new} nouveau(x) paquet(s), {rm} paquet(s) SUPPRIMÉ(S) : à cocher pour confirmer.",
+                      up=len(upgrades), new=len(installs), rm=len(removes))
+        else:
+            ok, level, checked = True, "success", True
+            note = tr("{up} mise(s) à jour, {new} nouveau(x) paquet(s), aucune suppression.", up=len(upgrades), new=len(installs))
+        rows.append({"system": s, "ok": ok, "level": level, "note": note, "checked": checked,
+                     "upgrades": [u["name"] for u in upgrades], "installs": [i["name"] for i in installs],
+                     "removes": removes, "kept_back": kept})
+    breadcrumbs = [(tr("Packages"), url_for("packages_grouped")), (tr("Mise à niveau complète"), url_for("dist_upgrade")), (tr("Aperçu"), None)]
+    return render_template("dist_upgrade_confirm.html", rows=rows, breadcrumbs=breadcrumbs)
+
+@app.route("/packages/dist-upgrade/apply", methods=["POST"])
+@login_required
+def dist_upgrade_apply():
+    if not current_user.has_right("packages"):
+        flash(tr("Droit insuffisant : « {right} ».", right=tr(PERM_LABELS["packages"])))
+        return redirect(url_for("index"))
+    ids = request.form.getlist("system_id", type=int)
+    systems = System.query.filter(System.id.in_(ids)).order_by(System.name).all() if ids else []
+    if not systems:
+        flash(tr("Aucun système sélectionné."))
+        return redirect(url_for("dist_upgrade"))
+    busy_ids = {j.system_id for j in UpdateJob.query.filter(UpdateJob.status.in_(("pending", "running"))).all()}
+    todo = [s for s in systems if s.id not in busy_ids]
+    skipped = [s.name for s in systems if s.id in busy_ids]
+    if skipped:
+        flash(tr("Ignoré (opération déjà en cours) : {names}", names=", ".join(skipped)))
+    if not todo:
+        return redirect(url_for("updates"))
+    batch = str(uuid.uuid4())
+    jobs = [UpdateJob(system_id=s.id, kind="dist-upgrade", requested_by=current_user.username, batch=batch) for s in todo]
+    db.session.add_all(jobs)
+    db.session.commit()
+    audit_jobs(jobs)
+    flash(tr("{n} mise(s) à niveau complète(s) planifiée(s) : le worker les exécute, le journal se met à jour en direct.", n=len(jobs)))
     if len(jobs) == 1:
         return redirect(url_for("update_job", job_id=jobs[0].id))
     return redirect(url_for("updates", batch=batch))
