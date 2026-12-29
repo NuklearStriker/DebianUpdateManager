@@ -11,7 +11,9 @@ Utilisable depuis le worker (périodique) comme depuis la page web (bouton « V�
 
 Ce que fait la vérification sur le serveur distant :
   - `sudo apt-get update`              (seule commande qui exige sudo ; autorisée par dum_agent) ;
-  - `apt-get -s upgrade`               (SIMULATION : rien n'est installé) pour compter les paquets à mettre à jour,
+  - `apt-get -s upgrade --with-new-pkgs` (SIMULATION : rien n'est installé) pour compter les paquets à mettre à jour ; l'option
+                                       inclut ceux qui exigent un NOUVEAU paquet (méta-paquet linux-image-amd64 -> nouveau noyau),
+                                       que `apt-get upgrade` seul laisse « retenus » sans jamais les signaler (rien n'est jamais retiré),
                                        dont ceux issus d'un dépôt « security » ;
   - `apt-get -s autoremove`            (SIMULATION) pour repérer les paquets devenus inutiles ;
   - présence de /var/run/reboot-required ;
@@ -41,7 +43,10 @@ else
     echo "UPDATE_ERR=$(printf '%s' "$OUT" | tr '\n' ' ' | cut -c1-300)"
 fi
 
-SIM=$("$APT_GET" -s upgrade 2>/dev/null | grep '^Inst ' || true)
+# --with-new-pkgs : comme « apt upgrade » (et non « apt-get upgrade ») : installe les nouveaux paquets exigés par une mise à jour
+# (nouveau noyau, bibliothèque dont le nom change) sans jamais rien supprimer. On ne compte que les paquets DÉJÀ installés
+# (« Inst nom [ancienne version] … ») : le nouveau paquet tiré en dépendance n'est pas une mise à jour à part.
+SIM=$("$APT_GET" -s upgrade --with-new-pkgs 2>/dev/null | grep -E '^Inst [^ ]+ \[' || true)
 if [ -z "$SIM" ]; then
     echo "PENDING=0"
     echo "SECURITY=0"

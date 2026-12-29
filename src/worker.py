@@ -340,6 +340,19 @@ def cve_loop():
         stop.wait(2 if busy else 60)          # enrichissement NVD en cours : on enchaîne les lots
 
 
+def alert_loop():
+    """Thread dédié : alertes e-mail (alerts.py). Le réseau SMTP peut être lent : il ne ralentit jamais les vérifications."""
+    import alerts
+    while not stop.is_set():
+        try:
+            with app.app_context():
+                alerts.cycle()
+        except Exception:
+            db.session.rollback()
+            log.exception("Erreur dans le cycle des alertes e-mail")
+        stop.wait(60)
+
+
 def main():
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())   # arrêt propre avec « docker stop »
@@ -352,6 +365,7 @@ def main():
         threading.Thread(target=resume_reboot_job, args=(job,), name=f"reboot-{job['id']}", daemon=True).start()
     threading.Thread(target=job_loop, name="jobs", daemon=True).start()
     threading.Thread(target=cve_loop, name="cve", daemon=True).start()
+    threading.Thread(target=alert_loop, name="alerts", daemon=True).start()
     while not stop.is_set():
         try:
             with app.app_context():

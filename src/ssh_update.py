@@ -11,8 +11,9 @@ run_update() ne touche PAS à la base : il se connecte, lance apt-get, renvoie l
 (une mise à jour peut durer plusieurs minutes).
 
 Trois façons de l'utiliser (paramètre kind) :
-  - "system"  : apt-get upgrade : tous les paquets installés passent à leur dernière version, sans en installer
-                de nouveaux ni en retirer (pas de changement de version de la distribution) ;
+  - "system"  : apt-get upgrade --with-new-pkgs : tous les paquets installés passent à leur dernière version ; apt peut
+                installer les NOUVEAUX paquets que ces mises à jour exigent (nouveau noyau via linux-image-amd64…), comme
+                « apt upgrade », mais ne retire JAMAIS aucun paquet (pas de changement de version de la distribution) ;
   - "dist-upgrade" : apt-get dist-upgrade : comme « upgrade », mais apt peut aussi installer de nouvelles dépendances et
                 retirer des paquets devenus incompatibles (même garde-fou : jamais sudo, ssh, apt, dpkg) ;
   - "install" / "remove" / "purge" : apt-get install | remove | purge <paquet> (avec garde-fou : jamais sudo, ssh, apt, dpkg) ;
@@ -92,7 +93,7 @@ def build_script(kind, package=None):
         label, action = "apt-get autoremove", "autoremove"
         guard = _GUARD.replace("__ACTION__", action)
     elif kind == "system":
-        label, action = "apt-get upgrade", "upgrade"
+        label, action = "apt-get upgrade --with-new-pkgs", "upgrade --with-new-pkgs"
     elif kind == "dist-upgrade":
         label, action = "apt-get dist-upgrade", "dist-upgrade"
         guard = _GUARD.replace("__ACTION__", action)

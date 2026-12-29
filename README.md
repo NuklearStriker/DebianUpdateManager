@@ -247,6 +247,15 @@ DUM indique, pour chaque système, les CVE qui touchent ses paquets installés.
 - **Accès sortant** : le conteneur `dum-worker` doit joindre `security-tracker.debian.org` et `services.nvd.nist.gov` en HTTPS. Derrière un proxy : `HTTPS_PROXY` / `NO_PROXY` dans l'environnement du worker.
 - **Première analyse** : l'inventaire doit contenir les paquets sources, relevés à partir de la prochaine vérification de chaque système (un avertissement le signale tant que c'est incomplet).
 
+## Alertes e-mail
+
+Menu ⚙ > **Alertes e-mail** (administrateurs). Le worker envoie **un seul e-mail récapitulatif par cycle**, regroupé par système.
+
+- **Événements** : nouvelle mise à jour de paquet, nouvelle mise à jour de sécurité, nouvelle CVE (avec gravité minimale NVD).
+- **Destinataires** : une adresse commune (boîte partagée, plusieurs adresses possibles) et/ou des utilisateurs cochés (l'adresse est celle de leur fiche).
+- **Courrier sortant** : serveur, port, aucun chiffrement / STARTTLS / SSL, identifiant et mot de passe (chiffré en base, jamais réaffiché), expéditeur, langue, bouton de test.
+- Chaque élément n'est signalé qu'une fois ; à l'activation d'un type d'alerte, l'existant est mémorisé sans envoi. Si l'envoi échoue, nouvel essai toutes les 10 minutes.
+
 ## APT-Mirror (miroir Debian local)
 
 Un troisième conteneur, `apt-mirror`, copie les dépôts Debian choisis (par défaut **Trixie, amd64** : distribution, `-updates` et `-security`)

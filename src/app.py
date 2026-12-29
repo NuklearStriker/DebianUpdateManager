@@ -136,7 +136,8 @@ def ensure_schema():
         with db.engine.begin() as conn:
             for col, ddl in (("theme", "VARCHAR(8)"), ("accent", "VARCHAR(12)"), ("lang", "VARCHAR(16)"),
                              ("must_change_password", "BOOLEAN NOT NULL DEFAULT 0"),
-                             ("permissions", "TEXT NOT NULL DEFAULT ''")):
+                             ("permissions", "TEXT NOT NULL DEFAULT ''"),
+                             ("alert_optin", "BOOLEAN NOT NULL DEFAULT 0")):
                 if col not in cols:
                     conn.execute(text(f'ALTER TABLE "user" ADD COLUMN {col} {ddl}'))
 
@@ -177,6 +178,7 @@ class User(UserMixin, db.Model):
     theme = db.Column(db.String(8))                     # light | dark | auto ; None = valeur par défaut de la configuration
     accent = db.Column(db.String(12))                   # blue | violet | … ; None = valeur par défaut
     must_change_password = db.Column(db.Boolean, nullable=False, default=False)   # True : doit choisir un mot de passe à la prochaine connexion
+    alert_optin = db.Column(db.Boolean, nullable=False, default=False)   # reçoit les alertes e-mail (page Alertes, voir alerts.py)
     permissions = db.Column(db.Text, nullable=False, default="")   # droits d'écriture accordés, séparés par des virgules (voir PERMISSIONS) ; ignorés pour un administrateur
 
     def rights(self):
@@ -2655,6 +2657,8 @@ def flag_default_passwords():
 
 import cve_data
 cve_data.init(db, System=System, Package=Package, fernet=fernet)
+import alerts
+alerts.init(db, User=User, System=System, Package=Package, fernet=fernet)
 
 # ---------------------------------------------------------------------------
 # Vulnérabilités (CVE) : calcul par le worker, lecture ici
@@ -2879,6 +2883,101 @@ def admin_cve_refresh():
     audit("actualisation des CVE demandée", user=current_user.username)
     flash(tr("Actualisation demandée : le worker télécharge la base Debian au prochain cycle (moins d'une minute)."))
     return redirect(request.referrer if request.referrer and urlparse(request.referrer).netloc == request.host else url_for("cves_overview"))
+
+# ---------------------------------------------------------------------------
+# Alertes e-mail (administrateurs) : courrier sortant, destinataires, événements. Envoi : worker, voir alerts.py
+# ---------------------------------------------------------------------------
+@app.route("/admin/alerts", methods=["GET", "POST"])
+@login_required
+def admin_alerts():
+    if not current_user.is_admin:
+        flash(tr("Accès réservé aux administrateurs."))
+        return redirect(url_for("index"))
+    users = User.query.order_by(User.id).all()
+    conf = alerts.load()
+    if request.method == "POST":
+        f = request.form
+        errors = []
+        new = {"enabled": "1" if f.get("enabled") else "0", "smtp_verify": "1" if f.get("smtp_verify") else "0"}
+        for _flag, kind, _l, _h in alerts.EVENTS:
+            new[_flag] = "1" if f.get(_flag) else "0"
+        host = (f.get("smtp_host") or "").strip()
+        if host and not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", host):
+            errors.append(tr("Serveur SMTP invalide."))
+        port = (f.get("smtp_port") or "").strip()
+        if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+            errors.append(tr("Port SMTP invalide (1 à 65535)."))
+        security = f.get("smtp_security") or "starttls"
+        if security not in dict(alerts.SECURITY):
+            errors.append(tr("Sécurité SMTP invalide."))
+        cve_min = f.get("cve_min") or "all"
+        if cve_min not in dict(alerts.CVE_MIN):
+            errors.append(tr("Gravité minimale invalide."))
+        lang = f.get("lang") or "fr"
+        if lang not in i18n.language_codes():
+            errors.append(tr("Langue invalide."))
+        sender = (f.get("mail_from") or "").strip()
+        if sender and not alerts.EMAIL_RE.match(sender):
+            errors.append(tr("Adresse d'expéditeur invalide."))
+        good, bad = alerts.split_addresses(f.get("global_to"))
+        if bad:
+            errors.append(tr("Adresse(s) invalide(s) : {list}.", list=", ".join(bad[:5])))
+        site_url = (f.get("site_url") or "").strip()
+        if site_url and not re.fullmatch(r"https?://[^\s<>\"']{1,200}", site_url):
+            errors.append(tr("Adresse du site invalide (http:// ou https://…)."))
+        smtp_user = (f.get("smtp_user") or "").strip()
+        if len(smtp_user) > 254 or "\n" in smtp_user:
+            errors.append(tr("Identifiant SMTP invalide."))
+        password = f.get("smtp_password") or ""
+        if len(password) > 200:
+            errors.append(tr("Mot de passe SMTP trop long."))
+        if errors:
+            for e in errors:
+                flash(e)
+            return redirect(url_for("admin_alerts"))
+        new.update(smtp_host=host, smtp_port=port or "587", smtp_security=security, smtp_user=smtp_user, mail_from=sender,
+                   global_to=", ".join(good), site_url=site_url, lang=lang, cve_min=cve_min)
+        changed_kinds = [kind for flag, kind, _l, _h in alerts.EVENTS if new[flag] == "0" or (kind == "cve" and cve_min != conf["cve_min"])]
+        for k, v in new.items():
+            alerts.cset(k, v)
+        if f.get("delete_password"):
+            alerts.set_password("")
+        elif password:
+            alerts.set_password(password)
+        if new["enabled"] == "0":
+            alerts.reset_state()                                   # réactivation : on repart de l'état du moment
+        else:
+            alerts.reset_state(changed_kinds)
+        chosen = {int(x) for x in f.getlist("alert_users") if x.isdigit()}
+        for u in users:
+            u.alert_optin = u.id in chosen
+        alerts.cset("next_try", None)
+        db.session.commit()
+        audit("alertes e-mail : réglages enregistrés", user=current_user.username, enabled=new["enabled"] == "1",
+              recipients=len(alerts.recipients()))
+        flash(tr("Réglages des alertes enregistrés."))
+        return redirect(url_for("admin_alerts"))
+    why = alerts.ready(conf)
+    return render_template("admin/alerts.html", conf=conf, users=users, events=alerts.EVENTS, cve_min=alerts.CVE_MIN,
+                           security=alerts.SECURITY, languages=i18n.languages(), has_password=alerts.has_password(),
+                           problem=why, last_error=alerts.cget("last_error", ""), last_sent=alerts.cget("last_sent", ""),
+                           n_recipients=len(alerts.recipients(conf)),
+                           breadcrumbs=[(tr("Administration"), ''), (tr("Alertes e-mail"), url_for('admin_alerts'))])
+
+@app.route("/admin/alerts/test", methods=["POST"])
+@login_required
+def admin_alerts_test():
+    if not current_user.is_admin:
+        flash(tr("Accès réservé aux administrateurs."))
+        return redirect(url_for("index"))
+    to, bad = alerts.split_addresses(request.form.get("test_to") or current_user.email)
+    if bad or len(to) != 1:
+        flash(tr("Indiquez une adresse e-mail valide pour le test."))
+    else:
+        error = alerts.send_test(to[0])
+        audit("alertes e-mail : message de test", user=current_user.username, to=to[0], ok=error is None)
+        flash(tr("Message de test envoyé à {to}.", to=to[0]) if error is None else tr("Envoi impossible : {error}", error=error))
+    return redirect(url_for("admin_alerts"))
 
 @app.route("/admin/cve/nvd-key", methods=["POST"])
 @login_required

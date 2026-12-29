@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Alertes e-mail") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+	<div class="col-12 col-xl-9">
+
+		<form method="post" action="{{ url_for('admin_alerts') }}" novalidate>
+
+			<div class="card card-outline card-primary mb-4">
+				<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-bell me-2 text-secondary"></i>{{ _("Alertes e-mail") }}</h3></div>
+				<div class="card-body">
+					<div class="form-check form-switch fs-5 mb-2">
+						<input class="form-check-input" type="checkbox" role="switch" id="a-enabled" name="enabled" value="1" {% if conf.enabled %}checked{% endif %}>
+						<label class="form-check-label" for="a-enabled">{{ _("Envoyer des alertes par e-mail") }}</label>
+					</div>
+					<p class="small text-secondary mb-2">{{ _("Un seul e-mail récapitulatif est envoyé par cycle, regroupé par système. Chaque élément n'est signalé qu'une fois. À l'activation d'un type d'alerte, l'existant est mémorisé sans envoi : seules les nouveautés suivantes sont notifiées.") }}</p>
+					{% if conf.enabled and problem %}<div class="alert alert-warning py-2 mb-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _(problem) }}</div>{% endif %}
+					{% if conf.enabled and not problem and n_recipients == 0 %}<div class="alert alert-warning py-2 mb-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ _("Aucun destinataire : renseignez une adresse commune ou cochez des utilisateurs.") }}</div>{% endif %}
+					{% if last_error %}<div class="alert alert-danger py-2 mb-2"><i class="fa-solid fa-circle-xmark me-1"></i>{{ _("Dernier échec d'envoi (nouvel essai automatique) :") }} <code>{{ last_error }}</code></div>{% endif %}
+					{% if last_sent %}<div class="small text-secondary">{{ _("Dernier envoi :") }} {{ last_sent }}</div>{% endif %}
+				</div>
+			</div>
+
+			<div class="card card-outline card-secondary mb-4">
+				<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-list-check me-2 text-secondary"></i>{{ _("Événements à signaler") }}</h3></div>
+				<div class="card-body">
+					{% for flag, kind, label, help in events %}
+					<div class="form-check form-switch mb-2">
+						<input class="form-check-input" type="checkbox" role="switch" id="a-{{ flag }}" name="{{ flag }}" value="1" {% if conf[flag] %}checked{% endif %}>
+						<label class="form-check-label fw-semibold" for="a-{{ flag }}">{{ _(label) }}</label>
+						<div class="form-text mt-0">{{ _(help) }}</div>
+					</div>
+					{% endfor %}
+					<div class="row align-items-center mt-3">
+						<label class="col-md-4 col-form-label" for="a-cve_min">{{ _("Gravité minimale des CVE") }}</label>
+						<div class="col-md-5">
+							<select class="form-select" id="a-cve_min" name="cve_min">
+								{% for k, l in cve_min %}<option value="{{ k }}" {% if conf.cve_min == k %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}
+							</select>
+							<div class="form-text">{{ _("La gravité vient de NVD : une CVE pas encore enrichie attend son score avant d'être signalée (sauf avec « Toutes »).") }}</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card card-outline card-secondary mb-4">
+				<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-users me-2 text-secondary"></i>{{ _("Destinataires") }}</h3></div>
+				<div class="card-body">
+					<div class="mb-3">
+						<label class="form-label fw-semibold" for="a-global_to">{{ _("Adresse commune (boîte partagée)") }}</label>
+						<input type="text" class="form-control" id="a-global_to" name="global_to" value="{{ conf.global_to }}" placeholder="exploitation@exemple.fr" maxlength="500" autocomplete="off">
+						<div class="form-text">{{ _("Facultatif. Plusieurs adresses possibles, séparées par des virgules.") }}</div>
+					</div>
+					<div class="fw-semibold mb-1">{{ _("Utilisateurs destinataires") }}</div>
+					<div class="form-text mb-2">{{ _("L'adresse est celle de la fiche de l'utilisateur (Administration > Utilisateurs).") }}</div>
+					<div class="table-responsive">
+						<table class="table table-sm table-hover align-middle mb-0">
+							<tbody>
+								{% for u in users %}
+								<tr>
+									<td style="width:2.5rem"><input class="form-check-input" type="checkbox" name="alert_users" value="{{ u.id }}" id="au-{{ u.id }}" {% if u.alert_optin %}checked{% endif %}></td>
+									<td><label for="au-{{ u.id }}" class="mb-0">{{ u.username }}</label></td>
+									<td class="text-secondary">{{ u.email }}</td>
+								</tr>
+								{% endfor %}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+
+			<div class="card card-outline card-secondary mb-4" id="smtp">
+				<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-envelope me-2 text-secondary"></i>{{ _("Courrier sortant (SMTP)") }}</h3></div>
+				<div class="card-body">
+					<div class="row g-3">
+						<div class="col-md-8">
+							<label class="form-label" for="a-smtp_host">{{ _("Serveur SMTP") }}</label>
+							<input type="text" class="form-control" id="a-smtp_host" name="smtp_host" value="{{ conf.smtp_host }}" placeholder="smtp.exemple.fr" maxlength="253" autocomplete="off" spellcheck="false">
+						</div>
+						<div class="col-md-4">
+							<label class="form-label" for="a-smtp_port">{{ _("Port") }}</label>
+							<input type="text" inputmode="numeric" class="form-control" id="a-smtp_port" name="smtp_port" value="{{ conf.smtp_port }}" maxlength="5" autocomplete="off">
+						</div>
+						<div class="col-md-8">
+							<label class="form-label" for="a-smtp_security">{{ _("Chiffrement") }}</label>
+							<select class="form-select" id="a-smtp_security" name="smtp_security">
+								{% for k, l in security %}<option value="{{ k }}" {% if conf.smtp_security == k %}selected{% endif %}>{{ _(l) }}</option>{% endfor %}
+							</select>
+						</div>
+						<div class="col-md-4 d-flex align-items-end">
+							<div class="form-check mb-2">
+								<input class="form-check-input" type="checkbox" id="a-smtp_verify" name="smtp_verify" value="1" {% if conf.smtp_verify %}checked{% endif %}>
+								<label class="form-check-label" for="a-smtp_verify">{{ _("Vérifier le certificat") }}</label>
+							</div>
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="a-smtp_user">{{ _("Identifiant") }}</label>
+							<input type="text" class="form-control" id="a-smtp_user" name="smtp_user" value="{{ conf.smtp_user }}" maxlength="254" autocomplete="off" spellcheck="false">
+							<div class="form-text">{{ _("Laissez vide si le serveur n'exige pas d'authentification.") }}</div>
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="a-smtp_password">{{ _("Mot de passe") }}</label>
+							<input type="password" class="form-control" id="a-smtp_password" name="smtp_password" maxlength="200" autocomplete="new-password" placeholder="{% if has_password %}{{ _('Enregistré (laisser vide pour le conserver)') }}{% endif %}">
+							<div class="form-text">{{ _("Chiffré en base, jamais réaffiché.") }}</div>
+							{% if has_password %}<div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="a-delpw" name="delete_password" value="1"><label class="form-check-label" for="a-delpw">{{ _("Supprimer le mot de passe enregistré") }}</label></div>{% endif %}
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="a-mail_from">{{ _("Adresse d'expédition") }}</label>
+							<input type="text" class="form-control" id="a-mail_from" name="mail_from" value="{{ conf.mail_from }}" placeholder="dum@exemple.fr" maxlength="254" autocomplete="off">
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="a-lang">{{ _("Langue des e-mails") }}</label>
+							<select class="form-select" id="a-lang" name="lang">
+								{% for code, name in languages %}<option value="{{ code }}" {% if conf.lang == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+							</select>
+						</div>
+						<div class="col-12">
+							<label class="form-label" for="a-site_url">{{ _("Adresse du site DUM (lien dans l'e-mail)") }}</label>
+							<input type="text" class="form-control" id="a-site_url" name="site_url" value="{{ conf.site_url }}" placeholder="https://dum.exemple.fr" maxlength="200" autocomplete="off" spellcheck="false">
+						</div>
+					</div>
+				</div>
+				<div class="card-footer">
+					<button type="submit" class="btn btn-primary">{{ _("Enregistrer") }}</button>
+				</div>
+			</div>
+		</form>
+
+		<form method="post" action="{{ url_for('admin_alerts_test') }}" class="card card-outline card-secondary mb-4">
+			<div class="card-header"><h3 class="card-title"><i class="fa-solid fa-paper-plane me-2 text-secondary"></i>{{ _("Tester l'envoi") }}</h3></div>
+			<div class="card-body">
+				<p class="small text-secondary">{{ _("Envoie un message de test avec les réglages ENREGISTRÉS (enregistrez d'abord).") }}</p>
+				<div class="row g-2 align-items-center">
+					<div class="col-md-6"><input type="text" class="form-control" name="test_to" value="{{ current_user.email }}" maxlength="254" autocomplete="off" aria-label="{{ _('Destinataire du test') }}"></div>
+					<div class="col-auto"><button type="submit" class="btn btn-outline-secondary"><i class="fa-solid fa-paper-plane me-1"></i>{{ _("Envoyer un message de test") }}</button></div>
+				</div>
+			</div>
+		</form>
+
+	</div>
+</div>
+{% endblock %}
